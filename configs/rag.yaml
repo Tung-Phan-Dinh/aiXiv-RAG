@@ -8,18 +8,20 @@ openai:
   reasoning_effort: low     # none|minimal|low|medium|high|xhigh|max; which values a model accepts differs. null = API default
   temperature: 0.0          # dropped automatically if the model rejects sampling parameters (reasoning models do)
 
-# Local model served by Ollama (`--answerer ollama`), e.g. on a home PC over Tailscale.
-# Put RAGEBLATE_OLLAMA_HOST=<pc-tailscale-name> in .env (it overrides `host`, and keeps the name out of git).
-# Sized for a 12 GB GPU: a ~14B model at 4-bit (~9 GB) + an 8k context (~1.5 GB of KV cache).
+# Local model served by Ollama (`--answerer ollama`): on this Mac (localhost) or on a home PC over Tailscale.
+# RAGEBLATE_OLLAMA_HOST in .env overrides `host` (and keeps a PC's Tailscale name out of git).
+# Main model since 2026-11-25: gemma4:26b on the Mac (M4 Pro, 24 GB unified memory; ~16.4 GB loaded with an 8k
+# context, MLX runner). It is the only local model so far that writes the abstention sentinel on line 1 as instructed,
+# under both prompts. Earlier runs used qwen3.5:9b / qwen3:14b on the PC (see docs/RUNLOG.md).
 # A different model or tag is a different experiment: never mix its answers with OpenAI's in one comparison,
 # and do not re-pull the tag mid-study (the cache records the weights' digest so you can check).
 ollama:
   host: localhost
-  model: qwen3:14b          # must be pulled on the PC: `ollama pull qwen3:14b`
+  model: gemma4:26b         # must be pulled where Ollama runs: `ollama pull gemma4:26b`
   num_ctx: 8192             # prompts are ~2.5k tokens; Ollama silently truncates past this, so the client refuses to
   max_output_tokens: 1024
   temperature: 0.0          # greedy: deterministic, so --repeats draws are identical (noise floor 0 by construction)
-  think: false              # qwen3 thinks by default (slow, eats max_output_tokens); null for models without a thinking mode
+  think: false              # gemma4 and qwen3 can think (slow, eats max_output_tokens); null for models without a thinking mode
   seed: 0
 
 # USD per million tokens, used ONLY for the cost estimate printed before a run. Check these against

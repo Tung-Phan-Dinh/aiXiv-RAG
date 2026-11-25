@@ -22,6 +22,7 @@ Times are UTC (as in `run.json`). AEDT = UTC+11.
 | 2026-11-14 | `beae559` | Ollama connection retries (10/30/60 s); tests isolated from `.env` | None on answers: only connection failures are retried, before the request reaches the model | `local-q35-v2`, `local-q3-14b-v1` ran with this code **uncommitted** (see note A) |
 | 2026-11-15 | `b8b482c` | **Abstention rule `first-line` → `anywhere`** (`rag.ABSTAIN_RULE`): sentinel counted anywhere in the answer as a whole word | Abstention can only go **up** (0 abstentions lost, 84 gained over 3 runs). GPT runs unchanged (GPT always put the sentinel first). Abstention is stored at run time, so earlier runs were re-derived from cache as `*-r2` | `local-*` (first-line) / `local-*-r2` (anywhere) |
 | 2026-11-15 | `01d60df` | `run.json` records `git_dirty`; report header prints the abstention rule and any uncommitted files | None on numbers; traceability only | from the next run on |
+| 2026-11-25 | (see git log: "Switch main local model to gemma4:26b") | **Main local model `qwen3:14b` → `gemma4:26b`**, served on the Mac (localhost, MLX runner, `nvfp4`, digest `48eb98ec…`) instead of the PC | A new model is a new experiment: its runs are compared with earlier ones only through `compare-runs`. Chosen because it is the only local model that wrote the sentinel on line 1 under both prompts, with no malformed citations in its smoke run | `local-q*` (qwen) / `local-g4-*` (gemma) |
 
 **Note A.** `run.json` before 2026-11-15 records only `HEAD`, not uncommitted changes. `local-q35-v1` ran at `905bc72` plus the
 uncommitted test-isolation fix; `local-q35-v2` and `local-q3-14b-v1` also had the uncommitted retry code. Neither change
@@ -47,6 +48,7 @@ re-derivations confirm it: answers and retrieval are byte-identical to the origi
 | `local-q35-v1-r2` | 2026-11-15 03:00 | `b8b482c` | `ollama:qwen3.5:9b:no-think` | v1 | anywhere | 37 × 72 | **current** |
 | `local-q35-v2-r2` | 2026-11-15 03:00 | `b8b482c` | `ollama:qwen3.5:9b:no-think` | v2 | anywhere | 37 × 72 | **current** |
 | `local-q3-14b-v1-r2` | 2026-11-15 03:01 | `b8b482c` | `ollama:qwen3:14b:no-think` | v1 | anywhere | 37 × 72 | **current** |
+| `local-g4-smoke` | 2026-11-25 05:17 | `871dce3` + uncommitted `configs/rag.yaml` (the model switch, committed right after) | `ollama:gemma4:26b:no-think` | v1 | anywhere | 4 × 9 | pipeline: abstains on both ENSO questions only under `remove_enso`; 0 invalid, 0 malformed citations (9B smoke: 5 malformed); ~8.6 s/answer on the Mac |
 
 \* plus uncommitted changes, see note A. All `local-*` runs: embedder `bge-small`, k = 10, topics v2, `questions_hash`
 `3e92c3bc`, temperature 0 (greedy, so no noise floor: repeated draws would be identical), cost $0.

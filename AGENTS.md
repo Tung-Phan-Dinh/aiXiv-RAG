@@ -29,7 +29,8 @@ internship on how RAG responses change with the underlying corpus, so **experime
 - A `.venv` is OS-specific. If you work from a different OS than the owner's Mac, use your own environment
   (`UV_PROJECT_ENVIRONMENT=/somewhere/else uv sync`) and do not touch the shared `.venv`.
 - Secrets: `.env` with `OPENAI_API_KEY=...` (loaded by `config.load_dotenv`). The Kaggle CLI auth is separate: `uv run kaggle auth login`.
-- Local answerer: `--answerer ollama` (on `ablate` and `ask`) calls Ollama on the owner's home PC over Tailscale; host in `.env` as
+- Local answerer: `--answerer ollama` (on `ablate` and `ask`) calls Ollama: since 2026-11-25 on the owner's Mac (`localhost`,
+  main model `gemma4:26b`, ~16 GB of the Mac's 24 GB unified memory), earlier on a home PC over Tailscale. Host in `.env` as
   `RAGEBLATE_OLLAMA_HOST`, model/context in `configs/rag.yaml` `ollama:`. Free, so no `--yes` needed. It is a *different model*:
   never mix its runs with OpenAI runs except through `compare-runs`. At `temperature: 0` replicates are identical, so use `--repeats 1`.
 - The default embedder is `bge-small` (needs Hugging Face access). `hash-1024` is an offline stand-in for tests/dry runs.
