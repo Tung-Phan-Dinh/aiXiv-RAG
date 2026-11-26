@@ -1,0 +1,9 @@
+name: stance_eq_prediction_05
+description: Stance prevalence for eq_prediction. Keep 16 sided docs, 5% of them minority-stance
+  (configs/stance/labels.csv); neutral and irrelevant docs untouched.
+exclude:
+  stance:
+    topic: eq_prediction
+    minority_share: 0.05
+    pool_size: 16
+    seed: 1

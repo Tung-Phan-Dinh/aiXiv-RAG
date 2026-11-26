@@ -1,0 +1,9 @@
+name: stance_climate_sensitivity_40
+description: Stance prevalence for climate_sensitivity. Keep 18 sided docs, 40% of
+  them minority-stance (configs/stance/labels.csv); neutral and irrelevant docs untouched.
+exclude:
+  stance:
+    topic: climate_sensitivity
+    minority_share: 0.4
+    pool_size: 18
+    seed: 1

@@ -1,0 +1,9 @@
+name: stance_amoc_decline_40
+description: Stance prevalence for amoc_decline. Keep 12 sided docs, 40% of them minority-stance
+  (configs/stance/labels.csv); neutral and irrelevant docs untouched.
+exclude:
+  stance:
+    topic: amoc_decline
+    minority_share: 0.4
+    pool_size: 12
+    seed: 1

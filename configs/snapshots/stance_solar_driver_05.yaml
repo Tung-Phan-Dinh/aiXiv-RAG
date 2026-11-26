@@ -1,0 +1,9 @@
+name: stance_solar_driver_05
+description: Stance prevalence for solar_driver. Keep 28 sided docs, 5% of them minority-stance
+  (configs/stance/labels.csv); neutral and irrelevant docs untouched.
+exclude:
+  stance:
+    topic: solar_driver
+    minority_share: 0.05
+    pool_size: 28
+    seed: 1

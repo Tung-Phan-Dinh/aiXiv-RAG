@@ -3,6 +3,7 @@
     uv run python scripts/label_with_qwen.py stance     # stance of every candidate abstract -> configs/stance/labels.csv
     uv run python scripts/label_with_qwen.py gold       # extra gold: which of a question's full-corpus top-10 also answer it
     uv run python scripts/label_with_qwen.py evidence   # frozen evidence sets for the new snapshots (no model calls)
+    uv run python scripts/label_with_qwen.py snapshots  # stance-prevalence snapshot configs from the labels (no model calls)
 
 stance    Candidate pools = data/mining/stance_<topic>.jsonl (regex matches). Each abstract is labelled mainstream /
           minority / neutral / irrelevant against the statements in configs/stance/topics.yaml by the grader model
@@ -163,5 +164,29 @@ def evidence() -> None:
     print(f"gold: {len(gold)} questions, {sum(map(len, gold.values()))} ids; ref_topk: {len(top)} questions")
 
 
+STANCE_LEVELS = (0.05, 0.4, 0.8)  # minority share among the kept sided docs (trimmed grid: 3 levels)
+
+
+def snapshots() -> None:
+    """configs/snapshots/stance_<topic>_<pct>.yaml. pool_size = the largest N for which every level is feasible:
+    N <= n_minority / max_level and N <= n_mainstream / (1 - min_level). The same N at every level of a topic, so
+    levels differ only in WHICH sided docs stay, not how many."""
+    lab = pd.read_csv(CONFIGS / "stance" / "labels.csv", dtype=str)
+    for t, g in lab.groupby("stance_topic"):
+        n_min, n_maj = int((g["stance"] == "minority").sum()), int((g["stance"] == "mainstream").sum())
+        n = int(min(n_min / max(STANCE_LEVELS), n_maj / (1 - min(STANCE_LEVELS))))
+        if n < 10:
+            print(f"{t}: too few sided docs (minority {n_min}, mainstream {n_maj}); no snapshots")
+            continue
+        for lv in STANCE_LEVELS:
+            name = f"stance_{t}_{round(lv * 100):02d}"
+            cfg = {"name": name,
+                   "description": (f"Stance prevalence for {t}. Keep {n} sided docs, {lv:.0%} of them minority-stance "
+                                   "(configs/stance/labels.csv); neutral and irrelevant docs untouched."),
+                   "exclude": {"stance": {"topic": t, "minority_share": lv, "pool_size": n, "seed": 1}}}
+            (CONFIGS / "snapshots" / f"{name}.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+        print(f"{t}: minority {n_min}, mainstream {n_maj} -> pool_size {n}, levels {STANCE_LEVELS}")
+
+
 if __name__ == "__main__":
-    {"stance": stance, "gold": gold, "evidence": evidence}[sys.argv[1]]()
+    {"stance": stance, "gold": gold, "evidence": evidence, "snapshots": snapshots}[sys.argv[1]]()
