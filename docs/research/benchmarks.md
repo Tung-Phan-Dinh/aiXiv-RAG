@@ -51,6 +51,7 @@ The plan said to stop at a close precedent. You waived the gates. These are arm-
 - Reason-before-verdict helps.
 - Strict JSON grammars can hurt 8B-class reasoning, so A/B the schema on the pilot.
 - Prefer a non-LLM second signal over a second small LLM.
+- Model–model agreement is not human validity: a temporal backtesting study in `sources/B6_B7` reports two LLM judges agreeing at κ 0.60 where humans agreed at 0.17, so a reference-LLM judge cannot replace hand labels (unverified here).
 - Never use a judge from the generator's family. The survey flags a Gemma-4-based checker ("Decido-1") as a trap for exactly this reason.
 
 ## 3. Benchmarks considered and their fit
