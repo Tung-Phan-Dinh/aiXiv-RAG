@@ -373,6 +373,9 @@ def build_report(run_dir: Path, with_drift: bool = True) -> Path:
              "abstention was justified (see AGENTS.md; it costs money and is itself unvalidated until you hand-check a sample)."),
             "",
         ]
+    from . import report_v3  # v3 sections: each appears only if its inputs exist, so old reports are unchanged
+
+    lines += report_v3.sections(run_dir, df, meta, snapshot_ids, out_dir)
     lines += notes
 
     report = run_dir / "report.md"

@@ -83,7 +83,7 @@ def attach_reference(res: pd.DataFrame, ref_name: str, snapshot_ids: dict[str, s
 def stability_table(df: pd.DataFrame, ref_name: str) -> pd.DataFrame:
     rows = []
     for snap, g in df.groupby("snapshot", sort=False):
-        if snap == ref_name:
+        if snap == ref_name or (g["k"] == 0).all():  # closed book retrieves nothing: no stability to report
             continue
         hit, safe = g[g["affected"]], g[~g["affected"]]
         rows.append(
@@ -111,6 +111,8 @@ def temporal_profile(df: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for snap, g in df.groupby("snapshot", sort=False):
         y = _years(g["retrieved_years"])
+        if len(y) == 0:  # closed book
+            continue
         rows.append(
             {
                 "snapshot": snap,
@@ -127,6 +129,8 @@ def year_histogram(df: pd.DataFrame) -> pd.DataFrame:
     """Rows = snapshots, columns = years, values = share of retrieved docs from that year."""
     counts = {}
     for snap, g in df.groupby("snapshot", sort=False):
+        if len(_years(g["retrieved_years"])) == 0:
+            continue
         counts[snap] = pd.Series(_years(g["retrieved_years"])).value_counts()
     table = pd.DataFrame(counts).T.fillna(0.0)
     table = table.reindex(columns=range(int(table.columns.min()), int(table.columns.max()) + 1), fill_value=0.0)
@@ -233,9 +237,18 @@ def attach_citations(df: pd.DataFrame, ref_name: str, snapshot_ids: dict[str, se
 
 
 def snapshot_kind(cfg: dict) -> str:
-    """topic_removal | control_outside | control_all | random | time_slice | other, from a snapshot config."""
+    """topic_removal | control_outside | control_all | random | time_slice | leave_year_out | evidence_removal |
+    stance_prevalence | closed_book | other, from a snapshot config."""
     exc, inc = cfg.get("exclude") or {}, cfg.get("include") or {}
     rnd = exc.get("random")
+    if cfg.get("closed_book"):
+        return "closed_book"
+    if exc.get("evidence"):
+        return "evidence_removal"
+    if exc.get("stance"):
+        return "stance_prevalence"
+    if exc.get("years") and not exc.get("topic") and not rnd:
+        return "leave_year_out"
     if exc.get("topic"):
         return "topic_removal"
     if rnd:
@@ -447,6 +460,6 @@ def sanity_checks(df: pd.DataFrame, ref_name: str, snapshot_ids: dict[str, set[s
     bad = int((safe["jaccard"] < 1 - 1e-9).sum())
     checks.append(("monotonicity: unaffected questions keep an identical top-k", bad == 0, f"{bad} violations of {len(safe)}"))
 
-    short = int((df["k"] < df["k"].max()).sum())
+    short = int(((df["k"] > 0) & (df["k"] < df["k"].max())).sum())  # k == 0 only for closed-book snapshots
     checks.append(("every query returned the full k documents", short == 0, f"{short} short result lists"))
     return checks

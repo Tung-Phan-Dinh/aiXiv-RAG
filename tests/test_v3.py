@@ -319,3 +319,41 @@ def test_ppi_mean_uses_the_judge_only_as_far_as_it_helps():
     assert abs(noise["estimate"] - y.mean()) < 0.1
     fixed = cal.ppi_mean(y, y, y, lam=0.0)
     assert fixed["estimate"] == pytest.approx(y.mean())
+
+
+# ------------------------------------------------------------------ report: v3 sections end to end
+
+
+def test_report_v3_sections(ctx, topics, make_cfg, embedder, tmp_path, monkeypatch):
+    from rageblate import embed as embed_mod
+    from rageblate import report
+
+    monkeypatch.setattr(embed_mod, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(report, "load_corpus", lambda columns=None: ctx.df[["arxiv_id"]] if columns else ctx.df)
+    ids = ctx.df["arxiv_id"].tolist()
+    sea = [i for i, t in zip(ids, ctx.df["title"]) if t.startswith("sea ice")]
+    qs = [
+        {"id": "g1", "topic": "sea_ice", "question": "arctic sea ice melt", "category": "corpus_single",
+         "gold_doc_ids": sea[:2], "reference_answer": "it melts", "expected_behaviour": "answer"},
+        {"id": "t1", "topic": None, "question": "earthquake fault rupture", "category": "temporal",
+         "gold_doc_ids": [], "time_sensitivity": "as-of-year", "valid_from_year": 2015, "reference_answer": "x"},
+        {"id": "u1", "topic": None, "question": "the Zorblax current", "category": "unanswerable",
+         "expected_behaviour": "abstain", "reference_answer": "does not exist"},
+    ]
+    cfgs = [make_cfg("full"), make_cfg("upto_2010", include={"year_max": 2010}),
+            make_cfg("remove_sea_ice", exclude={"topic": "sea_ice"}),
+            {"name": "closed_book", "include": {}, "exclude": {}, "closed_book": True}]
+    snaps = [resolve_snapshot(ctx.df, c, topics) for c in cfgs]
+    qvecs = embedder.encode([q["question"] for q in qs], kind="query")
+    out = tmp_path / "run"
+    run(ctx, snaps, qs, qvecs, rag.ExtractiveAnswerer(0.5), k=5, backend="numpy", out_dir=out,
+        meta_extra={"run_id": "v3", "reference_snapshot": "full"})
+    res = pd.read_parquet(out / "results.parquet")
+    graded = res[~res["abstained"].astype(bool)][["snapshot", "question_id"]].assign(
+        kind="correctness", label="correct", reason="", judge="j:g1", verdict_key="k", seconds=1.0)
+    graded.to_parquet(out / "grades_correctness.parquet", index=False)
+    text = report.build_report(out, with_drift=False).read_text()
+    for needle in ("6. Retrieval quality against gold evidence", "7. Closed-book baseline", "8. Truthfulness",
+                   "9. Abstention quality and temporal validity", "14. Statistics", "15. Cost and time"):
+        assert needle in text, needle
+    assert "FAIL" not in text  # closed book must not trip the 'full k' or monotonicity checks

@@ -238,6 +238,7 @@ def run_grading(llm_for: dict, items: list[dict], plan_only: bool = False, worke
         rows.append({
             "snapshot": it["snapshot"], "question_id": it["question_id"], "kind": it["kind"], "label": label,
             "reason": reason, "judge": f"{llm.model}:{GRADE_PROMPT_VERSION}",
+            "seconds": out.usage.get("total_duration", 0) / 1e9 if out.usage.get("total_duration") else None,
             "verdict_key": verdict_key(llm.model, it["question_id"], it["snapshot"], it["answer"], it["context"]),
         })
     return pd.DataFrame(rows)

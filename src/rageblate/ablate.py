@@ -122,6 +122,10 @@ def run(
                 "answerer": ans.answerer if ans else "none",
                 "answer_cached": cached,
                 "temperature": _temperature(answerer, sample),
+                "input_tokens": (ans.usage or {}).get("input_tokens") if ans else None,
+                "output_tokens": (ans.usage or {}).get("output_tokens") if ans else None,
+                # seconds the call took when it was made (also for cached answers: the original call's time)
+                "gen_seconds": (ans.usage or {}).get("total_duration", 0) / 1e9 if ans and (ans.usage or {}).get("total_duration") else None,
             }
         )
     results = pd.DataFrame(records)

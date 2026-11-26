@@ -109,9 +109,10 @@ class Answer:
     invalid_cited_ids: list[str] = field(default_factory=list)  # cited but not in the context
     answerer: str = ""
     cached: bool = False
+    usage: dict = field(default_factory=dict)  # tokens and (Ollama) durations of the call that produced it
 
 
-def _finish(text: str, hits: list[Hit], answerer: str, cached: bool, sentinel: str = ABSTAIN) -> Answer:
+def _finish(text: str, hits: list[Hit], answerer: str, cached: bool, sentinel: str = ABSTAIN, usage: dict | None = None) -> Answer:
     in_context = {h.arxiv_id for h in hits}
     cited = extract_citations(text)
     return Answer(
@@ -121,6 +122,7 @@ def _finish(text: str, hits: list[Hit], answerer: str, cached: bool, sentinel: s
         invalid_cited_ids=[c for c in cited if c not in in_context],
         answerer=answerer,
         cached=cached,
+        usage=dict(usage or {}),
     )
 
 
@@ -151,7 +153,7 @@ class OpenAIAnswerer:
 
     def answer(self, question: str, hits: list[Hit], sample: int = 0) -> Answer:
         res = self.llm.complete(*self.prompt(question, hits), sample)
-        return _finish(res.text.strip(), hits, self.name, res.cached, self.sentinel)
+        return _finish(res.text.strip(), hits, self.name, res.cached, self.sentinel, res.usage)
 
 
 class ExtractiveAnswerer:
