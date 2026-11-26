@@ -221,7 +221,13 @@ class OllamaLLM:
     a pre-flight size check, and a post-hoc check that the server did not fill the whole window.
 
     Replicate draws (`sample` >= 1) use seed = seed + sample. With temperature 0 decoding is greedy,
-    so replicates are identical by construction: the noise floor is then 0, not measured.
+    so replicates are identical by construction: the noise floor is then 0, not measured. Set
+    `sample_temperature` (e.g. 0.7) to draw replicates at that temperature while sample 0 stays greedy: the
+    point estimate is deterministic and the replicates measure sampling spread (noise floor, semantic entropy).
+    Replicate keys then carry the temperature actually used, so they never collide with greedy replicates.
+
+    `format` (a JSON schema, or "json") constrains the output (used by the judge); it joins the cache key only
+    when set, so answer keys are unchanged.
     """
 
     provider = "ollama"
@@ -240,8 +246,12 @@ class OllamaLLM:
         retries: int = len(RETRY_WAITS),
         cache_dir: Path = CACHE / "llm",
         post=None,
+        sample_temperature: float | None = None,
+        format: dict | str | None = None,
+        keep_alive: str | int = "30m",
     ):
         load_dotenv()
+        self.sample_temperature, self.format, self.keep_alive = sample_temperature, format, keep_alive
         self.model, self.num_ctx, self.max_output_tokens = model, num_ctx, max_output_tokens
         self.temperature, self.think, self.seed, self.timeout = temperature, think, seed, timeout
         # .env wins over the config, so the PC's Tailscale name need not be committed
@@ -252,6 +262,10 @@ class OllamaLLM:
         self._post = post or (lambda url, payload: _http_post_json(url, payload, self.timeout, retries))
         self._digest: str | None = None
 
+    def temperature_for(self, sample: int) -> float:
+        """Greedy (self.temperature) for the primary draw; sample_temperature, if set, for replicates."""
+        return self.sample_temperature if (sample and self.sample_temperature is not None) else self.temperature
+
     def key(self, system: str, user: str, sample: int = 0) -> str:
         fields = {
             "provider": self.provider,
@@ -259,13 +273,15 @@ class OllamaLLM:
             "system": system,
             "user": user,
             "max_output_tokens": self.max_output_tokens,
-            "temperature": self.temperature,
+            "temperature": self.temperature_for(sample),
             "think": self.think,
             "num_ctx": self.num_ctx,
             "seed": self.seed,
         }
         if sample:
             fields["sample"] = int(sample)
+        if self.format is not None:
+            fields["format"] = self.format
         return hashlib.sha256(json.dumps(fields, sort_keys=True).encode("utf-8")).hexdigest()
 
     def is_cached(self, system: str, user: str, sample: int = 0) -> bool:
@@ -300,16 +316,21 @@ class OllamaLLM:
             "options": {
                 "num_ctx": self.num_ctx,
                 "num_predict": self.max_output_tokens,
-                "temperature": self.temperature,
+                "temperature": self.temperature_for(sample),
                 "seed": self.seed + int(sample),
             },
-            "keep_alive": "30m",  # keep the model in VRAM between calls
+            "keep_alive": self.keep_alive,  # keep the model in memory between calls ("30m"); 0 = unload after
         }
+        if self.format is not None:
+            payload["format"] = self.format
         if self.think is not None:  # omitted for models that have no thinking mode
             payload["think"] = self.think
         resp = self._post(f"{self.host}/api/chat", payload)
 
         usage = {"input_tokens": resp.get("prompt_eval_count", 0), "output_tokens": resp.get("eval_count", 0)}
+        for k in ("total_duration", "load_duration", "prompt_eval_duration", "eval_duration"):  # ns; for the time report
+            if k in resp:
+                usage[k] = resp[k]
         text = ((resp.get("message") or {}).get("content") or "").strip()
         reason = resp.get("done_reason")
         if reason == "length" or not text:
@@ -337,6 +358,14 @@ class OllamaLLM:
                 "think": self.think,
                 "reasoning_effort": self.reasoning_effort,
                 "sample": int(sample),
+                "temperature": self.temperature_for(sample),
             },
         )
         return LLMResult(text, False, self.model, usage)
+
+    def unload(self) -> None:
+        """Ask Ollama to drop the model from memory now (one model at a time on a 24 GB Mac)."""
+        try:
+            self._post(f"{self.host}/api/generate", {"model": self.model, "keep_alive": 0})
+        except LocalServerError:
+            pass

@@ -30,6 +30,7 @@ from .config import (
     load_questions,
     load_rag_config,
     load_topics,
+    questions_path,
     stable_hash,
 )
 from .data import Context, load_context
@@ -40,14 +41,21 @@ from .paths import RUNS
 from .plan import build_plan, execute
 from .rag import ABSTAIN_RULE, PROMPT_VERSION, PROMPTS, Answerer, ExtractiveAnswerer, OpenAIAnswerer
 from .retrieve import to_hits
-from .snapshot import Snapshot, resolve_by_name
+from .snapshot import Snapshot, is_closed_book, resolve_by_name
 
 CONFIRM_ABOVE = 60  # require --yes when a run would make more than this many *uncached* paid calls
 
 
 def retrieve_all(ctx: Context, snapshots: list[Snapshot], qvecs: np.ndarray, k: int, backend: str) -> dict:
-    """{snapshot name: (scores, rows)} - one fresh exact index per snapshot."""
-    return {s.name: build_index(ctx, s, backend).search(qvecs, k) for s in snapshots}
+    """{snapshot name: (scores, rows)} - one fresh exact index per snapshot. A closed-book snapshot retrieves nothing."""
+    out = {}
+    for s in snapshots:
+        if is_closed_book(s.cfg):
+            empty = np.zeros((len(qvecs), 0))
+            out[s.name] = (empty.astype(np.float32), empty.astype(np.int64))
+        else:
+            out[s.name] = build_index(ctx, s, backend).search(qvecs, k)
+    return out
 
 
 def sample_count(snap: Snapshot, repeats: int, repeat_snapshots: set[str] | None) -> int:
@@ -113,6 +121,7 @@ def run(
                 "invalid_cited_ids": ans.invalid_cited_ids if ans else None,
                 "answerer": ans.answerer if ans else "none",
                 "answer_cached": cached,
+                "temperature": _temperature(answerer, sample),
             }
         )
     results = pd.DataFrame(records)
@@ -150,7 +159,16 @@ def run(
             **(meta_extra or {}),
         }
         (out_dir / "run.json").write_text(json.dumps(meta, indent=2, default=str), encoding="utf-8")
+        # the questions exactly as run (gold ids, categories, expected behaviour): report/judge read them from here
+        (out_dir / "questions.json").write_text(json.dumps(questions, indent=2, default=str), encoding="utf-8")
     return results
+
+
+def _temperature(answerer, sample: int):
+    llm = getattr(answerer, "llm", None)
+    if llm is None:
+        return None
+    return llm.temperature_for(sample) if hasattr(llm, "temperature_for") else getattr(llm, "temperature", None)
 
 
 def _git_commit() -> str | None:
@@ -205,6 +223,7 @@ def build_answerer(
             temperature=o.get("temperature", 0.0),
             think=o.get("think"),
             seed=o.get("seed", 0),
+            sample_temperature=o.get("sample_temperature"),
         )
         return OpenAIAnswerer(llm, prompt_version)
     c = rag_cfg["openai"]
@@ -229,6 +248,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--embedder")
     parser.add_argument("--run-id")
     parser.add_argument("--limit-questions", type=int, help="use only the first N questions (smoke test)")
+    parser.add_argument("--questions", help="question file: a name in configs/ (e.g. questions_v3) or a path; default questions.yaml")
+    parser.add_argument("--priority", choices=["core", "extension"], help="only questions with this priority (v3)")
     parser.add_argument("--repeats", type=int, default=1, help="answer draws per prompt (>1 measures the noise floor)")
     parser.add_argument(
         "--repeat-snapshots", nargs="*", help="snapshots that get the repeats (default: only the reference snapshot)"
@@ -246,7 +267,10 @@ def main(argv: list[str] | None = None) -> None:
     if rag["reference_snapshot"] not in names:
         names = [rag["reference_snapshot"], *names]  # metrics are relative to the reference
     snapshots = [resolve_by_name(ctx.df, n, topics) for n in names]
-    questions = load_questions()[: args.limit_questions]
+    questions = load_questions(args.questions)
+    if args.priority:
+        questions = [q for q in questions if q.get("priority", "core") == args.priority]
+    questions = questions[: args.limit_questions]
 
     repeats = max(1, args.repeats)
     repeat_snapshots = set(args.repeat_snapshots) if args.repeat_snapshots is not None else {rag["reference_snapshot"]}
@@ -281,7 +305,8 @@ def main(argv: list[str] | None = None) -> None:
             execute(answerer.llm, plan.jobs, args.workers or (4 if paid else 1))
         results = run(
             ctx, snapshots, questions, qvecs, answerer, k, backend, out_dir,
-            {"run_id": run_id, "reference_snapshot": rag["reference_snapshot"]},
+            {"run_id": run_id, "reference_snapshot": rag["reference_snapshot"],
+             "questions_file": questions_path(args.questions).name, "priority": args.priority},
             repeats=repeats, repeat_snapshots=repeat_snapshots, retrieved=retrieved,
             paid_keys={answerer.llm.key(*j) for j in plan.jobs} if plan.jobs else None,
         )

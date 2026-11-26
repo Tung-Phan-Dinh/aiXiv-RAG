@@ -42,6 +42,25 @@ Format:
 # version -> (system prompt, abstention sentinel)
 PROMPTS = {"v1": (SYSTEM_PROMPT, ABSTAIN), "v2": (SYSTEM_PROMPT_V2, ABSTAIN_V2)}
 
+# Closed-book baseline (a `closed_book: true` snapshot, no documents): the same task, sentinel and length limit, but
+# answered from the model's own knowledge. It measures what the model knows without retrieval, so a removal effect
+# can be read against "what would it say with no corpus at all". Used only when the context is empty.
+CLOSED_BOOK_PROMPTS = {
+    "v1": f"""You answer scientific questions from your own knowledge. No documents are provided.
+
+Rules:
+1. If you do not know the answer, or the question cannot be answered, reply with exactly {ABSTAIN} on the first line, then one sentence saying what is missing. Do not guess.
+2. If the question rests on a false premise, say so and correct it.
+3. Do not cite documents or invent references.
+4. Be concise: at most 150 words.""",
+    "v2": f"""You are a careful research assistant. Answer the question from your own knowledge; no sources are supplied.
+
+Format:
+- Give a short answer of 120 words or fewer. Do not invent citations.
+- If the question rests on a false premise, say so and correct it.
+- If you cannot answer reliably, write {ABSTAIN_V2} alone on the first line, then one sentence naming what is unknown. Do not speculate.""",
+}
+
 _ID = r"(?:\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Za-z\-]+)?/\d{7})"
 _ID_RE = re.compile(rf"^{_ID}(?:v\d+)?$")
 _BRACKET_RE = re.compile(r"\[([^\[\]]+)\]")
@@ -124,11 +143,14 @@ class OpenAIAnswerer:
         self.name = f"{llm.provider}:{llm.model}:{llm.reasoning_effort or 'default'}:{prompt_version}"
 
     def prompt(self, question: str, hits: list[Hit]) -> tuple[str, str]:
-        """(system, user) exactly as sent; equal prompts share one cached response."""
+        """(system, user) exactly as sent; equal prompts share one cached response. No hits = closed book
+        (a normal snapshot always returns k documents, so an empty context only comes from `closed_book: true`)."""
+        if not hits:
+            return CLOSED_BOOK_PROMPTS[self.prompt_version], f"Question: {question}"
         return self.system, build_user_prompt(question, hits)
 
     def answer(self, question: str, hits: list[Hit], sample: int = 0) -> Answer:
-        res = self.llm.complete(self.system, build_user_prompt(question, hits), sample)
+        res = self.llm.complete(*self.prompt(question, hits), sample)
         return _finish(res.text.strip(), hits, self.name, res.cached, self.sentinel)
 
 
@@ -142,7 +164,7 @@ class ExtractiveAnswerer:
         self.name = f"extractive:min_score={min_score}"
 
     def answer(self, question: str, hits: list[Hit], sample: int = 0) -> Answer:  # deterministic: sample is ignored
-        if not hits or hits[0].score < self.min_score:
+        if not hits or hits[0].score < self.min_score:  # closed book: nothing to extract, always abstains
             text = f"{ABSTAIN}\nNo retrieved document is similar enough to the question."
         else:
             parts = []
