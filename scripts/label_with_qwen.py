@@ -32,7 +32,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from rageblate.config import load_questions, load_rag_config
 from rageblate.grade import load_stance_topics
-from rageblate.llm import OllamaLLM
+from rageblate.llm import IncompleteResponseError, OllamaLLM
 from rageblate.paths import CONFIGS, DATA
 
 LABEL_VERSION = "s1"
@@ -131,11 +131,21 @@ def gold() -> None:
     text = dict(zip(df["arxiv_id"], df["title"] + "\n" + df["abstract"]))
     year = dict(zip(df["arxiv_id"], df["year"]))
     llm = grader(GOLD_SCHEMA)
+    big = grader(GOLD_SCHEMA)
+    big.max_output_tokens = 1024
     extra, added = {}, 0
     try:
         for i, q in enumerate(qs):
             ctx = "\n\n".join(f"[{a} | {year[a]}] {text[a]}" for a in top[q["id"]])
-            out = llm.complete(GOLD_SYSTEM, f"Question: {q['question']}\n\nDocuments:\n\n{ctx}")
+            user = f"Question: {q['question']}\n\nDocuments:\n\n{ctx}"
+            try:
+                out = llm.complete(GOLD_SYSTEM, user)
+            except IncompleteResponseError:  # ran out of tokens: retry once with more room (its own cache key)
+                try:
+                    out = big.complete(GOLD_SYSTEM, user)
+                except IncompleteResponseError:
+                    print(f"  skipped {q['id']}: no complete answer", flush=True)
+                    continue
             ids = [a for a in (parse(out.text, "answering_ids") or []) if a in top[q["id"]] and a not in q["gold_doc_ids"]]
             if ids and q["category"] in ("corpus_single", "temporal", "numeric", "contested"):  # multi-hop gold is the pair, by design
                 extra[q["question"]] = ids

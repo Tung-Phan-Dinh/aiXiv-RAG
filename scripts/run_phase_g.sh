@@ -18,7 +18,14 @@ stage=$1; run=$2; prio=${3:-core}
 SNAPS=$(ls configs/snapshots/*.yaml | xargs -n1 basename | sed 's/\.yaml$//' | grep -v '^control_[a-z_]*$' | grep -v '^control_all_.*_s2$' | tr '\n' ' ')
 # control_<topic> = outside-pool controls (dropped); control_all_<topic>_s1 kept, _s2 dropped (one seed)
 REPEAT_SNAPS="full closed_book"
-GEN="uv run aixiv-rag ablate --answerer ollama --questions questions_v3 --priority $prio --snapshots $SNAPS --repeats 6 --repeat-snapshots $REPEAT_SNAPS"
+REPEATS=6
+# GRID=lean (~2,900 gemma calls for core, ~8 h): drops coverage_25/75, upto_2005, since_2015, loo_2020, gold_removed_50,
+# and draws replicates only on full (5 draws). Default (full core grid): 4,107 calls, ~11 h at ~10 s/call (dry run 2026-11-26).
+if [ "${GRID:-full}" = lean ]; then
+  SNAPS=$(echo "$SNAPS" | tr ' ' '\n' | grep -vE '^(coverage_25|coverage_75|upto_2005|since_2015|loo_2020|gold_removed_50)$' | tr '\n' ' ')
+  REPEAT_SNAPS="full"
+fi
+GEN="uv run aixiv-rag ablate --answerer ollama --questions questions_v3 --priority $prio --snapshots $SNAPS --repeats $REPEATS --repeat-snapshots $REPEAT_SNAPS"
 
 case $stage in
   plan)   $GEN --plan-only ;;

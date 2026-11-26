@@ -49,6 +49,7 @@ re-derivations confirm it: answers and retrieval are byte-identical to the origi
 | `local-q35-v1-r2` | 2026-11-15 03:00 | `b8b482c` | `ollama:qwen3.5:9b:no-think` | v1 | anywhere | 37 × 72 | **current** |
 | `local-q35-v2-r2` | 2026-11-15 03:00 | `b8b482c` | `ollama:qwen3.5:9b:no-think` | v2 | anywhere | 37 × 72 | **current** |
 | `local-q3-14b-v1-r2` | 2026-11-15 03:01 | `b8b482c` | `ollama:qwen3:14b:no-think` | v1 | anywhere | 37 × 72 | **current** |
+| `smoke-v3-extractive` | 2026-11-26 08:05 | `2ab118d`+ | extractive (bge-small) | v1 | anywhere | 45 × 150 (v3 core) | pipeline: v3 grid end to end, all sanity checks PASS. Dry run for gemma: core 4,107 calls (full grid) / 2,757 (`GRID=lean`) |
 | `bench-g4-20` | 2026-11-26 06:58 | `ad352e2`+ | `ollama:gemma4:26b:no-think` | v1 | anywhere | 1 × 20 | pipeline: timing benchmark; 6-15 s/call normally, 4 of 11 new calls stalled 72-142 s with swap ~full |
 | `local-g4-smoke` | 2026-11-25 05:17 | `871dce3` + uncommitted `configs/rag.yaml` (the model switch, committed right after) | `ollama:gemma4:26b:no-think` | v1 | anywhere | 4 × 9 | pipeline: abstains on both ENSO questions only under `remove_enso`; 0 invalid, 0 malformed citations (9B smoke: 5 malformed); ~8.6 s/answer on the Mac |
 
