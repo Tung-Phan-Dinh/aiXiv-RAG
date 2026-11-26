@@ -5,6 +5,7 @@
 # (runs are never overwritten) and finished calls come from the cache.
 #
 #   scripts/run_phase_g.sh plan  <run_id> [core|extension]   # call counts only
+#   scripts/run_phase_g.sh smoke <run_id> [core|extension]   # whole pipeline with the offline extractive answerer (no LLM)
 #   scripts/run_phase_g.sh gen   <run_id> [core|extension]   # stage 1: answers (T=0 + 5 draws at T=0.7 on some snapshots)
 #   scripts/run_phase_g.sh grade <run_id>                     # stage 2: local judge, three tasks
 #   scripts/run_phase_g.sh nli   <run_id>                     # stage 3: MiniCheck claims / entropy / stability / leakage
@@ -12,13 +13,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 stage=$1; run=$2; prio=${3:-core}
-# snapshots with replicate draws (semantic entropy + noise floor): the reference, the closed book, a full gold deletion
-# and the strongest coverage loss. Extra draws elsewhere would multiply the run time.
-REPEAT_SNAPS="full closed_book gold_removed_100 coverage_100"
-GEN="uv run aixiv-rag ablate --answerer ollama --questions questions_v3 --priority $prio --repeats 6 --repeat-snapshots $REPEAT_SNAPS"
+# Trimmed grid (2026-11-26, to fit ~5-6 h for the core set): no control_outside snapshots (the gentle control; the
+# control_all pair is the fair one), 3 stance-prevalence levels, replicate draws only on full and closed_book.
+SNAPS=$(ls configs/snapshots/*.yaml | xargs -n1 basename | sed 's/\.yaml$//' | grep -v '^control_[a-z_]*$' | grep -v '^control_all_.*_s2$' | tr '\n' ' ')
+# control_<topic> = outside-pool controls (dropped); control_all_<topic>_s1 kept, _s2 dropped (one seed)
+REPEAT_SNAPS="full closed_book"
+GEN="uv run aixiv-rag ablate --answerer ollama --questions questions_v3 --priority $prio --snapshots $SNAPS --repeats 6 --repeat-snapshots $REPEAT_SNAPS"
 
 case $stage in
   plan)   $GEN --plan-only ;;
+  smoke)  uv run aixiv-rag ablate --answerer extractive --questions questions_v3 --priority $prio --snapshots $SNAPS --run-id "$run"
+          uv run aixiv-rag report --run "$run" --no-drift ;;
   gen)    caffeinate -dimsu $GEN --run-id "$run"
           ollama stop "$(uv run python -c 'from rageblate.config import load_rag_config as c; print(c()["ollama"]["model"])')" || true ;;
   grade)  for t in support correctness stance; do caffeinate -dimsu uv run aixiv-rag grade --run "$run" --task $t; done ;;

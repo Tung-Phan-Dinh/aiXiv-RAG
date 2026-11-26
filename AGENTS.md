@@ -63,6 +63,27 @@ Paid runs are the owner's to launch. `ablate` and `judge` refuse more than 60 un
 `--repeats N` draws N independent answers per prompt on the reference snapshot only (`--repeat-snapshots` to widen it): that is
 what the noise floor is measured from.
 
+### Question bank v3 runbook (local models, since 2026-11-26)
+
+Docs: `docs/METRICS.md` (every metric), `docs/VALIDATION_PROTOCOL.md` (what a human must check), `data/README.md`
+(bank fields), `docs/research/benchmarks.md` (sources, novelty). One model in memory at a time; every stage is cached and resumable.
+
+| # | Command | Check |
+|---|---|---|
+| v1 | `scripts/run_phase_g.sh smoke <id>` | extractive answerer over the whole v3 grid; report has sections 6-15, every sanity check PASS |
+| v2 | `scripts/run_phase_g.sh plan x core` | distinct gemma calls; at ~10 s/call estimate hours. Over ~3 h is the owner's call |
+| v3 | `scripts/run_phase_g.sh gen <id> core` | gemma answers (T=0 + 5 draws at T=0.7 on `full`, `closed_book`); unloads gemma at the end |
+| v4 | `scripts/run_phase_g.sh grade <id>` | qwen3.5:9b judge: support, correctness, stance -> `grades_*.parquet`; `unparsed` share ~0 |
+| v5 | `scripts/run_phase_g.sh nli <id>` | MiniCheck claims, semantic entropy, claim stability, PRE/POST leakage |
+| v6 | `aixiv-rag calibrate sheet --run <id> --task support` | blind sheets for the owner; `calibrate score` after labelling |
+| v7 | `scripts/run_phase_g.sh report <id>` | sections 6-15; judge numbers marked unvalidated until v6 is scored |
+
+Rules specific to v3: the grader must not be the generator's family (gemma answers, qwen grades). `qwen3.5:9b` generated
+the `local-q35-*` runs, so do not grade those with it. Stance labels (`configs/stance/labels.csv`) and evidence sets
+(`configs/evidence/*.yaml`) are frozen inputs hashed into snapshots, like topic rules: regenerate with
+`scripts/label_with_qwen.py`, never hand-edit. The macOS swap stalls gemma calls (70-140 s instead of ~10 s) when Chrome or
+a VM hold memory: close them for long runs.
+
 ## Reading a report
 
 - Sanity checks must all PASS. A FAIL means a bug (misalignment, wrong index), not a finding: stop and debug.
@@ -122,7 +143,7 @@ what the noise floor is measured from.
 - **New topic**: add regexes to `topics.yaml`; check size and overlap with `aixiv-rag topics`; add `remove_<t>`, `control_<t>` and
   `control_all_<t>_s1/_s2` snapshots; tag at least 6-8 questions with `topic: <t>` and run `audit-questions`.
 - **New question**: append to `questions.yaml` (unique `id`, `topic` or `null`). Changing questions changes `questions_hash`; cached answers for old questions stay valid.
-- **New metric**: pure function in `metrics.py` with a test in `tests/test_metrics_ablate.py`, then surface it in `report.py`.
+- **New metric**: pure function in `metrics.py` (v2) or `quality.py` (v3) with a test, then surface it in `report.py` / `report_v3.py` and define it in `docs/METRICS.md`.
 - **Change the prompt**: bump `PROMPT_VERSION` in `rag.py`; the prompt text is part of the LLM cache key.
 - Run `uv run pytest -q` and `uv run ruff check src tests` before finishing.
 
