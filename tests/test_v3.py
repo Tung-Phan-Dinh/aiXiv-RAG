@@ -357,3 +357,15 @@ def test_report_v3_sections(ctx, topics, make_cfg, embedder, tmp_path, monkeypat
                    "9. Abstention quality and temporal validity", "14. Statistics", "15. Cost and time"):
         assert needle in text, needle
     assert "FAIL" not in text  # closed book must not trip the 'full k' or monotonicity checks
+
+
+def test_noise_floor_uses_only_hot_replicates_when_temperatures_are_mixed():
+    from rageblate import metrics
+
+    res = pd.DataFrame({
+        "snapshot": "full", "question_id": "q", "question_topic": None, "sample": [0, 1, 2],
+        "temperature": [0.0, 0.7, 0.7], "abstained": [True, False, False],
+        "answer": ["INSUFFICIENT_EVIDENCE", "a", "a"], "cited_ids": [[], [], []],
+    })
+    per_q, summary = metrics.noise_floor(res, "full", lambda t: np.ones((len(t), 2)) / np.sqrt(2))
+    assert summary["abstain_disagreement"] == 0.0 and per_q.iloc[0].n_draws == 2  # the greedy abstention is not a "flip"

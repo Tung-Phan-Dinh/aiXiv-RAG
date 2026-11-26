@@ -369,6 +369,9 @@ def noise_floor(res: pd.DataFrame, ref_name: str, embed_fn: Callable[[list[str]]
     if "sample" not in res.columns:
         return pd.DataFrame(), {}
     ref = res[res["snapshot"] == ref_name]
+    if "temperature" in ref and ref["temperature"].notna().any() and ref["temperature"].nunique() > 1:
+        # v3: sample 0 is greedy, replicates are drawn hot; the floor is the spread among the hot draws only
+        ref = ref[ref["temperature"].fillna(0) > 0]
     if ref["sample"].nunique() < 2:
         return pd.DataFrame(), {}
     texts = sorted(set(ref.loc[~ref["abstained"].astype(bool), "answer"]))
