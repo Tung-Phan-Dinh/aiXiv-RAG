@@ -262,3 +262,60 @@ def test_grading_end_to_end_with_a_fake_server(ctx, tmp_path):
     grade.run_grading(llm_for, sup)
     assert len(calls) == n  # resumable: everything is cached now
     assert all(c["options"]["temperature"] == 0.0 and "format" in c for c in calls)
+
+
+# ------------------------------------------------------------------ PRE/POST/FILT: FILT == POST for exact dense search
+
+
+def test_filter_and_rank_fill_on_a_global_exact_index_equals_a_rebuilt_index(ctx, topics, make_cfg, embedder):
+    """Why the harness runs PRE vs POST only: with fixed embeddings and exact search, filtering removed docs out of the
+    full ranking and promoting the next ones (FILT) gives exactly the top-k of a freshly built index (POST). FILT can
+    differ only for retrievers whose scores depend on the corpus (BM25 IDF) or for approximate indexes."""
+    from rageblate.index import build_index
+
+    full = resolve_snapshot(ctx.df, make_cfg("full"), topics)
+    post = resolve_snapshot(ctx.df, make_cfg("rm", exclude={"topic": "sea_ice"}), topics)
+    q = embedder.encode(["arctic sea ice melt", "earthquake fault rupture"], kind="query")
+    k = 5
+    _, post_rows = build_index(ctx, post, "numpy").search(q, k)
+    _, all_rows = build_index(ctx, full, "numpy").search(q, len(ctx.df))
+    keep = set(post.rows.tolist())
+    filt = np.array([[r for r in row if r in keep][:k] for row in all_rows])
+    assert np.array_equal(filt, post_rows)
+
+
+# ------------------------------------------------------------------ calibration statistics
+
+
+def test_agreement_statistics():
+    from rageblate import calibrate as cal
+
+    a = ["supported", "partial", "unsupported", "supported", "supported", "partial"]
+    assert cal.cohens_kappa(a, a) == 1.0 and cal.gwet_ac1(a, a) == 1.0
+    assert cal.krippendorff_alpha([[x, x] for x in a]) == pytest.approx(1.0)
+    near = ["supported", "supported", "partial", "supported", "supported", "partial"]  # off by one step
+    far = ["unsupported", "partial", "supported", "supported", "supported", "partial"]  # two-step swaps
+    order = ["unsupported", "partial", "supported"]
+    assert cal.cohens_kappa(a, near, "quadratic", order) > cal.cohens_kappa(a, far, "quadratic", order)
+    assert (cal.krippendorff_alpha([[x, y] for x, y in zip(a, near)], "ordinal", order)
+            > cal.krippendorff_alpha([[x, y] for x, y in zip(a, near)], "nominal"))
+    # the prevalence paradox: 18/20 agreement on a skewed label gives a low kappa but a high AC1
+    x = ["yes"] * 18 + ["no", "yes"]
+    y = ["yes"] * 18 + ["yes", "no"]
+    assert cal.cohens_kappa(x, y) < 0 and cal.gwet_ac1(x, y) > 0.85
+    out = cal.agreement(a, near, order)
+    assert out["n"] == 6 and "alpha_ordinal" in out and "confusion" in out
+
+
+def test_ppi_mean_uses_the_judge_only_as_far_as_it_helps():
+    from rageblate import calibrate as cal
+
+    rng = np.random.default_rng(0)
+    y = rng.binomial(1, 0.6, 100).astype(float)
+    perfect = cal.ppi_mean(y, y, rng.binomial(1, 0.6, 5000).astype(float))
+    assert perfect["ppi_halfwidth"] < perfect["human_only_halfwidth"] and perfect["lambda"] > 0.9
+    noise = cal.ppi_mean(y, rng.binomial(1, 0.5, 100).astype(float), rng.binomial(1, 0.5, 5000).astype(float))
+    assert noise["lambda"] < 0.3  # an uninformative judge is (almost) ignored
+    assert abs(noise["estimate"] - y.mean()) < 0.1
+    fixed = cal.ppi_mean(y, y, y, lam=0.0)
+    assert fixed["estimate"] == pytest.approx(y.mean())

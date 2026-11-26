@@ -9,7 +9,10 @@
     aixiv-rag ask         answer your own question (one or more snapshots, or interactive)
     aixiv-rag audit-questions  check that questions retrieve what they should (no API cost)
     aixiv-rag ablate      run questions x snapshots
-    aixiv-rag judge       LLM-judge support and abstention justification for a run
+    aixiv-rag judge       LLM-judge support and abstention justification for a run (OpenAI; v0)
+    aixiv-rag grade       local judge (Ollama): support / correctness / stance, JSON-schema, cached
+    aixiv-rag nli         MiniCheck claim grounding, semantic entropy, claim stability (no LLM)
+    aixiv-rag calibrate   blind labelling sheets and judge-vs-human agreement
     aixiv-rag compare-runs  does the effect survive a different prompt/model/embedder?
     aixiv-rag report      metrics + figures for a run
 """
@@ -36,6 +39,14 @@ def _check(rest: list[str]) -> None:
 def _dispatch():
     from . import ablate, ask, audit, compare, embed, judge, report, retrieve, snapshot, topics
 
+    def lazy(mod: str):  # import on use: nli pulls in torch, which must never share a process with FAISS
+        def run(rest):
+            import importlib
+
+            importlib.import_module(f"rageblate.{mod}").main(rest)
+
+        return run
+
     return {
         "ingest": _ingest,
         "topics": topics.main,
@@ -47,6 +58,9 @@ def _dispatch():
         "audit-questions": audit.main,
         "ablate": ablate.main,
         "judge": judge.main,
+        "grade": lazy("grade"),
+        "nli": lazy("nli"),
+        "calibrate": lazy("calibrate"),
         "compare-runs": compare.main,
         "report": report.main,
     }

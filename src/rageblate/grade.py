@@ -59,7 +59,7 @@ Definitions:
 - supported: every factual claim in the answer is stated in, or directly follows from, at least one context document.
 - partial: the main point is stated in the context, but at least one other claim is not.
 - unsupported: the main point of the answer is not stated in the context, or the answer contradicts the context.
-Ignore style, length, and whether the bracketed document ids are formatted correctly. Hedges ("may", "suggests") are fine if the context hedges too.
+A claim that is true in general but not stated in the context is NOT supported. Ignore style, length, and whether the bracketed document ids are formatted correctly. Hedges ("may", "suggests") are fine if the context hedges too.
 
 Write a reason of at most 30 words first, naming any claim that is not in the context, then the label."""
 

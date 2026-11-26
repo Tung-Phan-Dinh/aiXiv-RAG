@@ -20,9 +20,25 @@ ollama:
   model: gemma4:26b         # must be pulled where Ollama runs: `ollama pull gemma4:26b`
   num_ctx: 8192             # prompts are ~2.5k tokens; Ollama silently truncates past this, so the client refuses to
   max_output_tokens: 1024
-  temperature: 0.0          # greedy: deterministic, so --repeats draws are identical (noise floor 0 by construction)
+  temperature: 0.0          # greedy: the primary draw (sample 0) is deterministic
+  sample_temperature: 0.7   # replicate draws (--repeats, samples >= 1) use this: noise floor + semantic entropy (since v3).
+                            # Only replicate cache keys carry it; no earlier local run had replicates, so nothing old changes.
   think: false              # gemma4 and qwen3 can think (slow, eats max_output_tokens); null for models without a thinking mode
   seed: 0
+
+# Local LLM judge (`aixiv-rag grade`). A different family from the generator on purpose (self-preference bias):
+# gemma (Google) answers, qwen (Alibaba) grades. Temperature 0, thinking off, JSON-schema output, prompt version g1.
+# Load one model at a time: ablate (gemma) -> unload -> grade (qwen) -> unload.
+grader:
+  model: qwen3.5:9b
+  num_ctx: 8192             # grading prompts = the answer prompt + the answer (~3.2k tokens)
+  max_output_tokens: 256    # reason (<= 30 words) + label
+  think: false
+
+# Non-LLM grounding checker (`aixiv-rag nli`), see src/rageblate/nli.py.
+nli:
+  model: lytang/MiniCheck-RoBERTa-Large
+  revision: main
 
 # USD per million tokens, used ONLY for the cost estimate printed before a run. Check these against
 # OpenAI's pricing page; a model missing here just gets no dollar estimate.
