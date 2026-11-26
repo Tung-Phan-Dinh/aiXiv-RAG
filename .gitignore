@@ -1,4 +1,5 @@
-data
+data/*
+!data/README.md
 .env
 runs/
 __pycache__/

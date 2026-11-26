@@ -24,10 +24,10 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from rageblate.config import load_topics  # noqa: E402
-from rageblate.data import load_corpus  # noqa: E402
-from rageblate.paths import DATA  # noqa: E402
-from rageblate.topics import topic_mask  # noqa: E402
+from rageblate.config import load_topics
+from rageblate.data import load_corpus
+from rageblate.paths import DATA
+from rageblate.topics import topic_mask
 
 SEED = 20261126
 OUT = DATA / "mining"
@@ -134,7 +134,7 @@ def main() -> None:
     write(OUT / "numeric.jsonl", [record(df, int(i), topics) for i in rng.choice(num, size=min(50, len(num)), replace=False)])
 
     for name, rx in STANCE.items():
-        idx = np.flatnonzero(text.str.contains(rx, regex=True, flags=re.I).to_numpy())
+        idx = np.flatnonzero(text.str.contains(rx, regex=True, flags=re.IGNORECASE).to_numpy())
         write(OUT / f"stance_{name}.jsonl", [record(df, int(i), topics, stance_topic=name) for i in idx])
 
 

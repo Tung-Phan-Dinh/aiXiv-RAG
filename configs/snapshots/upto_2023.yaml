@@ -1,0 +1,3 @@
+name: upto_2023
+description: Only papers first submitted in or before 2023 (before the LLM-era and most ML-weather papers of 2024-26).
+include: {year_max: 2023}

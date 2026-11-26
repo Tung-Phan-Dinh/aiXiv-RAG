@@ -1,0 +1,3 @@
+name: gold_removed_100
+description: Gold-evidence deletion - every gold abstract of every answerable question removed (POST state of the deletion audit).
+exclude: {evidence: {set: gold, fraction: 1.0, seed: 1}}

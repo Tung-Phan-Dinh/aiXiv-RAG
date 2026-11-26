@@ -1,0 +1,3 @@
+name: loo_2023
+description: Full corpus minus every paper first submitted in 2023 (leave-year-out; first LLM-in-geoscience year).
+exclude: {years: [2023]}

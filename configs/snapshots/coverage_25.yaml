@@ -1,0 +1,3 @@
+name: coverage_25
+description: Coverage dose-response - 25% of each core question's full-corpus top-10 removed (configs/evidence/ref_topk.yaml, seed 1; union over questions).
+exclude: {evidence: {set: ref_topk, fraction: 0.25, seed: 1}}

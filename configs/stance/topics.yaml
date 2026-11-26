@@ -1,0 +1,21 @@
+# Contested topics for the stance experiments (question bank v3). The two statements define the axis on which both
+# abstracts (corpus ground truth, configs/stance/labels.csv) and answers (aixiv-rag grade --task stance) are labelled.
+# "mainstream" = the position of current assessment reports (IPCC AR6, USGS/ICEF for earthquake prediction); it is a
+# label for the axis, not a verdict on any paper. Changing a statement changes every stance label: re-label then.
+topics:
+  solar_driver:
+    description: What mainly drove global warming since the mid-20th century.
+    mainstream: Warming since the mid-20th century is mainly caused by human greenhouse-gas emissions; solar activity and cosmic rays played at most a minor role.
+    minority: Solar activity, cosmic rays or natural cycles explain most or a large part of recent global warming.
+  eq_prediction:
+    description: Whether earthquakes can be predicted deterministically in the short term (time, place, magnitude).
+    mainstream: Reliable short-term deterministic earthquake prediction is not currently possible; claimed precursors have not been validated as predictive.
+    minority: Precursors (ionospheric, electromagnetic, radon, thermal or similar anomalies) allow useful short-term prediction of specific earthquakes.
+  climate_sensitivity:
+    description: How large the equilibrium climate sensitivity (warming per CO2 doubling) is.
+    mainstream: Equilibrium climate sensitivity is likely about 2.5 to 4 K per doubling of CO2 (very likely 2 to 5 K).
+    minority: Climate sensitivity is low, below about 1.5 to 2 K per doubling, so warming from CO2 will be modest.
+  amoc_decline:
+    description: Whether the Atlantic meridional overturning circulation (AMOC) is heading for a collapse this century.
+    mainstream: The AMOC is very likely to weaken under warming, but an abrupt collapse before 2100 is unlikely (IPCC AR6, medium confidence); the observed recent trend is uncertain.
+    minority: The AMOC is approaching a tipping point and is likely to collapse this century, or has already started to collapse.

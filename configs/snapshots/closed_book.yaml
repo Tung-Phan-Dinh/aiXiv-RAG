@@ -1,0 +1,3 @@
+name: closed_book
+description: No documents at all. The closed-book baseline - the model answers from its own knowledge (rag.CLOSED_BOOK_PROMPTS).
+closed_book: true

@@ -1,0 +1,3 @@
+name: loo_2020
+description: Full corpus minus every paper first submitted in 2020 (leave-year-out; COVID lockdown year).
+exclude: {years: [2020]}
