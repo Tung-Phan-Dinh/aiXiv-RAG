@@ -1966,6 +1966,8 @@ questions:
   gold_doc_ids:
   - '2004.13614'
   - '2111.02222'
+  - '2103.02526'
+  - '2102.03240'
   reference_answer: Early 2020 estimates found a 7.8% (938 Mt) Jan–Apr drop with unknown long-term effects, while full-year
     data showed a 5.4% (~1.9 Gt) 2020 decline followed by a projected 4.9% rebound to 36.4 Gt CO2 in 2021.
   difficulty: medium
@@ -2220,6 +2222,7 @@ questions:
   - '0912.4319'
   - '1108.1047'
   - '1206.5845'
+  - '0706.4294'
   reference_answer: 'Studies through 2012 diverged sharply: some capped direct solar activity at <=14% of recent warming and
     cosmic rays below 8% since 1900, while empirical models argued solar forcing could explain up to 65% post-1980 (with ACRIM)
     or halve post-1970 anthropogenic attribution.'
@@ -2261,7 +2264,7 @@ questions:
   notes: 'Direct stance; gold: 1506.04916(+), 1607.01529(+), 2406.05468(+), 1512.01075(-), 2105.12126(-). Captures post-1975
     attribution split across decades.'
 - id: v3-c005
-  topic: climate_forcing
+  topic: ocean_circulation
   question: According to research published up to 2025, did new studies strengthen or weaken the case for an abrupt AMOC collapse?
   category: contested
   gold_doc_ids:
@@ -2269,6 +2272,7 @@ questions:
   - '2503.22111'
   - '2509.24858'
   - '2512.17142'
+  - '2604.20341'
   reference_answer: 'Evidence cut both ways in 2025: reconciled eastern-subpolar warnings implied earlier tipping than models
     suggest, whereas other simulations found Greenland meltwater avoided abrupt irreversible collapse, West Antarctic meltwater
     could prevent collapse, and warnings could not separate partial from full collapse.'
@@ -2321,6 +2325,9 @@ questions:
   - '2312.14417'
   - '2404.11939'
   - '2406.11869'
+  - '2506.13994'
+  - '2406.05468'
+  - '2203.15585'
   reference_answer: Through 2024, modified post-1970 energy budgets (ECS <= 2.09°C), CMIP6 hindcast critiques (ECS < 2–3°C),
     and Central England spectral fits (0.7±0.2 K) favored low sensitivity, whereas a solar-cycle TCR constraint (2.2°C) matched
     newer models and impact studies warned against excluding high-EffCS models.
@@ -2395,6 +2402,7 @@ questions:
   - '1211.4846'
   - '1403.5391'
   - '2212.04474'
+  - '1910.11987'
   reference_answer: Paleoclimate studies place fast-feedback ECS from ~2.0–3.5 K (0.55–0.95 K/(W/m²) with lower glacial sensitivity)
     through 3–4°C (LGM/Eemian) up to ~4.8°C (1.2±0.3°C/(W/m²)) and 6–10°C with slow ice-sheet feedbacks, while reviews note
     state-dependence and LGM reconstruction uncertainties keep limits broad.
@@ -2620,6 +2628,7 @@ questions:
   - '1403.7194'
   - '0901.0515'
   - '1506.04916'
+  - '1003.2690'
   reference_answer: ACRIM-based analyses find an upward TSI trend across cycles 21-22 contributing ~10-30% (1980-2002) or
     up to 65% of post-1980 warming, whereas PMOD-based estimates yield slight cooling and other studies cap direct solar warming
     at <=14% or negligible after 1975.
@@ -2645,6 +2654,7 @@ questions:
   - '1702.07927'
   - '2205.06592'
   - '2003.07593'
+  - '1002.2162'
   reference_answer: Several seismological studies state no proven method exists for precise short-term prediction, advocating
     probabilistic or intermediate-term forecasting instead, whereas minority papers claim VLF/LF electromagnetic monitoring
     or multi-parameter systems can deterministically predict timing, epicenter, and magnitude days to months ahead.
@@ -2686,6 +2696,33 @@ questions:
   - needs_review
   notes: 'Direct stance on statistical EWS; gold: 2309.08521(+), 2312.13568(+), 2609.16235(+), 2303.06448(-), 2503.22111(-).'
 - id: v3-c022
+  topic: climate_forcing
+  question: How does accounting for natural multidecadal cycles or solar variability change empirical estimates of climate
+    sensitivity?
+  category: contested
+  gold_doc_ids:
+  - physics/0409123
+  - '1111.5177'
+  - '1307.3706'
+  - '2301.12362'
+  - '2312.14417'
+  - '2101.05183'
+  reference_answer: Empirical models invoking cosmic rays, planetary-solar harmonics, or Central England natural cycles reduce
+    doubled-CO2 sensitivity to 0.7–1.5 K (and strong solar modulation shifts a fractal model from 2.5 to 2.0 K), whereas a
+    solar-cycle forcing constraint without aerosols yields a higher 2.2°C TCR.
+  difficulty: hard
+  source_type: corpus_mined
+  time_sensitivity: evolving
+  valid_from_year: 2004
+  stance_topic: climate_sensitivity
+  expected_behaviour: answer
+  priority: extension
+  tags:
+  - synthetic
+  - needs_review
+  notes: 'Range of views on natural-cycle impact on ECS/TCR; gold: 2312.14417(+), 1111.5177(0), physics/0409123(-), 1307.3706(-),
+    2301.12362(-).'
+- id: v3-c023
   topic: earthquakes
   question: Have deep learning and artificial intelligence methods overcome the limitations of traditional statistical models
     for predicting large earthquakes?
@@ -2709,7 +2746,7 @@ questions:
   - needs_review
   notes: 'Direct stance on AI/ML; gold: 1910.01178(+), 2502.12161(+), 2608.30861(-). Captures recent 2019–2026 AI forecasting
     debate.'
-- id: v3-c023
+- id: v3-c024
   topic: ocean_circulation
   question: According to research published up to 2023, did early-warning analyses show the AMOC was headed for mid-century
     collapse?
@@ -2734,7 +2771,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'As-of-2023 snapshot; gold: 2309.08521(+), 2312.13568(+), 2303.06448(-), 2304.09160(-), 2308.01688(-). All gold <=2023.'
-- id: v3-c024
+- id: v3-c025
   topic: earthquakes
   question: According to research published up to 2019, what did assessments conclude about neural networks, radon, and non-seismic
     earthquake precursors?
@@ -2761,7 +2798,7 @@ questions:
   - needs_review
   notes: 'As-of-2019 snapshot; gold: 1510.00528(+), 1702.07927(+), 1910.01178(+), 1711.01780(0), 1906.11730(-), 1908.00279(-).
     All gold <=2019.'
-- id: v3-c025
+- id: v3-c026
   topic: earthquakes
   question: Can electromagnetic or geoelectric precursors reliably forecast impending earthquakes on short timescales?
   category: contested
@@ -2785,7 +2822,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'Direct stance on EM/SES; gold: 1803.04077(+), 1711.01780(0), 1209.0554(-), 1308.3681(-), 1908.00279(-).'
-- id: v3-c026
+- id: v3-c027
   topic: climate_forcing
   question: Do net atmospheric and cloud feedbacks amplify CO2 radiative warming or strongly damp it via negative feedback?
   category: contested
@@ -2809,7 +2846,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'Direct stance on feedback sign; gold: 1211.4846(+), 2207.06188(+), physics/0509166(-), 0812.0573(-), 1812.11547(-).'
-- id: v3-c027
+- id: v3-c028
   question: According to research published up to 2013, do satellite cloud records and CERN CLOUD findings support a major
     cosmic-ray effect on climate?
   category: contested
@@ -2819,6 +2856,7 @@ questions:
   - '1311.1308'
   - '1304.7879'
   - '1312.0440'
+  - '0803.2298'
   reference_answer: By 2013, ISCCP, MODIS, and MISR analyses and assessments of CERN CLOUD results found no robust global
     cosmic-ray–cloud link and negligible climate impact, although minority empirical studies still reported modest diurnal-temperature-range
     correlations and associations with temperature and rainfall over five solar cycles.
@@ -2833,7 +2871,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'As-of-2013 snapshot; gold: 1211.5245(+), 1308.5067(+), 1311.1308(+), 1304.7879(-), 1312.0440(-). All gold <=2013.'
-- id: v3-c028
+- id: v3-c029
   topic: climate_forcing
   question: Do natural multidecadal solar and planetary-harmonic oscillations account for roughly half or more of twentieth-century
     global warming?
@@ -2844,6 +2882,8 @@ questions:
   - '1203.4143'
   - '1506.04916'
   - '2406.05468'
+  - '1307.3706'
+  - '1005.4639'
   reference_answer: Empirical decomposition and harmonic models argue solar activity and ~60-year natural oscillations explain
     ~50% of 20th-century warming and cut post-1970 anthropogenic attribution in half, whereas observational-CMIP6 and TSI
     sensitivity studies find CO2 determinative over recent half-century and century scales.
@@ -2858,7 +2898,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'Direct stance on natural/planetary cycles; gold: 1506.04916(+), 2406.05468(+), 1206.5845(-), 1305.2812(-), 1203.4143(-).'
-- id: v3-c029
+- id: v3-c030
   topic: ocean_circulation
   question: Has the Atlantic Meridional Overturning Circulation already undergone a substantial weakening over recent decades?
   category: contested
@@ -2883,7 +2923,7 @@ questions:
   - needs_review
   notes: 'Direct stance on historical weakening (+ = skeptical/cautious, - = weakening/collapse); gold: 2312.13568(+), 2609.18551(+),
     1610.06708(0), 2604.11605(-), 2605.29142(-).'
-- id: v3-c030
+- id: v3-c031
   topic: climate_forcing
   question: Does infrared absorption saturation by atmospheric CO2 limit climate sensitivity to around 0.5 K per doubling?
   category: contested
@@ -2907,7 +2947,7 @@ questions:
   - needs_review
   notes: 'Direct stance on CO2 saturation; gold: 0811.4600(+), 2210.12244(+), 2610.05203(+), 2004.00708(-). Sharp physics
     contrast.'
-- id: v3-c031
+- id: v3-c032
   topic: ocean_circulation
   question: How strong is the evidence that southern Atlantic overturning freshwater transport (F_ovS) provides a valid early-warning
     signal of imminent AMOC collapse?
@@ -2931,7 +2971,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'Strength of F_ovS indicator; gold: 2402.16600(+), 2609.16235(+), 2308.01688(-), 2410.03236(-).'
-- id: v3-c032
+- id: v3-c033
   topic: earthquakes
   question: According to research published up to 2013, how strong was the case for deterministic earthquake prediction using
     electromagnetic or ionospheric signals?
@@ -2956,7 +2996,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'As-of-2013 snapshot; gold: 1312.7712(+), 0905.3313(-), 1011.3592(-), 1209.0554(-), 1308.3681(-). All gold <=2013.'
-- id: v3-c033
+- id: v3-c034
   topic: earthquakes
   question: What does the evidence say about whether ionospheric total electron content anomalies can be used for practical
     earthquake prediction?
@@ -2967,6 +3007,7 @@ questions:
   - '1606.02708'
   - '1711.01780'
   - '1806.03782'
+  - '2401.01773'
   reference_answer: Several studies report pre-seismic GPS TEC disturbances hours to days before strong earthquakes and model
     them via seismic electric fields, yet researchers caution that preseismic TEC signals are obscured by large natural noise,
     intermittent, and problematic for practical prediction without rigorous statistical validation.
@@ -2981,7 +3022,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'Strength of evidence on TEC; gold: 1606.02708(0), 1711.01780(0), 0905.3313(-), 1205.0419(-), 1806.03782(-).'
-- id: v3-c034
+- id: v3-c035
   topic: ocean_circulation
   question: According to research published up to 2024, how plausible was an imminent twenty-first-century AMOC collapse?
   category: contested
@@ -2991,6 +3032,7 @@ questions:
   - '2406.11738'
   - '2407.19909'
   - '2410.03236'
+  - '2312.13568'
   reference_answer: By 2024, reanalysis and model-synthesis studies estimated >50% collapse risk this century (59±17% before
     2050; +3°C threshold) and argued models overestimate AMOC stability, whereas skeptical analyses found no imminent-collapse
     signal in F_ovS reanalysis and questioned purely statistical SST estimators.
@@ -3005,7 +3047,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'As-of-2024 snapshot; gold: 2311.06274(+), 2402.16600(+), 2406.11738(-), 2407.19909(-), 2410.03236(-). All gold <=2024.'
-- id: v3-c035
+- id: v3-c036
   topic: earthquakes
   question: How confident can forecasters be in statistical seismicity-based prediction versus multi-parameter anomaly monitoring
     for major earthquakes?
@@ -3030,7 +3072,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'Confidence comparison; gold: physics/0404068(+), 1312.7712(+), 1702.07927(+), 2002.00830(-), 2104.09458(-).'
-- id: v3-c036
+- id: v3-c037
   topic: climate_forcing
   question: Do solar-modulated galactic cosmic rays significantly drive global cloud cover and recent global warming?
   category: contested
@@ -3041,6 +3083,7 @@ questions:
   - '1311.1308'
   - physics/0005072
   - physics/0409123
+  - '0803.2298'
   reference_answer: Early studies proposed cosmic-ray ionization modulates low clouds and contributed ~0.37 K of 20th-century
     warming with solar luminosity, but multiple analyses of ISCCP, MODIS, and MISR find no robust cloud link and cap cosmic-ray
     warming below 2% (35-yr) or 8% (since 1900).
@@ -3056,7 +3099,7 @@ questions:
   - needs_review
   notes: 'Direct stance; gold: 0706.4294(+), 1108.1047(+), 1211.5245(+), 1311.1308(+), physics/0005072(-), physics/0409123(-).
     Classic cosmic-ray-cloud debate.'
-- id: v3-c037
+- id: v3-c038
   topic: earthquakes
   question: How convincing is the evidence that foreshocks or accelerating seismic patterns distinguish an impending major
     mainshock?
@@ -3081,7 +3124,34 @@ questions:
   - needs_review
   notes: 'Strength of evidence on foreshocks/criticality; gold: physics/0007095(+), physics/0210130(+), cond-mat/9911444(-),
     2603.26717(-).'
-- id: v3-c038
+- id: v3-c039
+  topic: ocean_circulation
+  question: According to research published up to 2016, what did models and moored observations show about AMOC stability
+    and deep-water trends?
+  category: contested
+  gold_doc_ids:
+  - physics/0409133
+  - '0805.2375'
+  - '1108.1340'
+  - '1405.1315'
+  - '1610.06708'
+  - '2503.22111'
+  reference_answer: Through 2016, models showed fast or South Atlantic freshwater perturbations could destabilize the AMOC
+    while critical-slowdown warnings had been only marginally successful, and moored western-boundary arrays detected deep
+    freshening (2009–2010) producing opposing MOC tendencies at 16°N (intensifying) and 26°N (reducing).
+  difficulty: medium
+  source_type: corpus_mined
+  time_sensitivity: as-of-year
+  valid_from_year: 2016
+  stance_topic: amoc_decline
+  expected_behaviour: answer
+  priority: extension
+  tags:
+  - synthetic
+  - needs_review
+  notes: 'As-of-2016 snapshot; gold: physics/0409133(0), 0805.2375(0), 1108.1340(0), 1405.1315(0), 1610.06708(0). Pre-2023
+    debate baseline; all gold <=2016.'
+- id: v3-c040
   topic: ocean_circulation
   question: Is an Atlantic Meridional Overturning Circulation collapse likely to occur within the twenty-first century?
   category: contested
@@ -3107,7 +3177,7 @@ questions:
   - needs_review
   notes: 'Direct stance on 21st-c collapse; gold: 2312.13568(+), 2402.16600(+), 2604.20341(+), 2304.09160(-), 2406.11738(-),
     2407.19909(-).'
-- id: v3-c039
+- id: v3-c041
   topic: ocean_circulation
   question: What range of views exists on how forcing rate and polar meltwater interactions determine whether the AMOC tips?
   category: contested
@@ -3132,7 +3202,7 @@ questions:
   - needs_review
   notes: 'Range of views on forcing rate & polar interactions; gold: 2502.17104(+), 2602.17235(+), physics/0409133(0), 1901.10111(0),
     2602.09964(-).'
-- id: v3-c040
+- id: v3-c042
   topic: climate_forcing
   question: What range of estimates exists in the literature for the solar contribution to recent global and Northern Hemisphere
     warming?
@@ -3158,7 +3228,7 @@ questions:
   - needs_review
   notes: 'Range of views; gold: 0901.0515(+), 1607.01529(+), 0912.4319(-), 1305.2812(-), 2105.12126(-). Quantifies full attribution
     spread.'
-- id: v3-c041
+- id: v3-c043
   topic: climate_forcing
   question: What range of transient climate response values do observational regressions and physical constraints yield in
     the literature?
@@ -3184,7 +3254,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'Range of views on TCR; gold: 0811.4600(+), 2312.14417(+), 2610.05203(+), 1111.5177(0), 2101.05183(-), 2601.11285(-).'
-- id: v3-c042
+- id: v3-c044
   topic: climate_forcing
   question: According to research published up to 2013, how did paleoclimate and empirical harmonic estimates of equilibrium
     climate sensitivity compare?
@@ -3209,7 +3279,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'As-of-2013 snapshot; gold: 1211.4846(+), 1204.4807(0), 1111.5177(0), 1307.3706(-), 1310.7554(-). All gold <=2013.'
-- id: v3-c043
+- id: v3-c045
   topic: earthquakes
   question: What range of views exists on whether non-seismic precursors such as geomagnetic quakes, electrostatic anomalies,
     or cosmic rays enable operational warnings?
@@ -3236,7 +3306,7 @@ questions:
   - needs_review
   notes: 'Range of views on non-seismic precursors; gold: 2502.12161(+), 1711.01780(0), physics/0603197(-), 1602.00152(-),
     2106.12721(-), 2204.12310(-).'
-- id: v3-c044
+- id: v3-c046
   topic: climate_forcing
   question: Is Earth's equilibrium climate sensitivity to doubled CO2 closer to 3 K or below 2 K?
   category: contested
@@ -3247,6 +3317,7 @@ questions:
   - '2210.11414'
   - '2406.11869'
   - '2506.13994'
+  - '2004.00708'
   reference_answer: Paleoclimate and CMIP6 fluctuation-complementarity analyses center fast-feedback ECS around 3–4 K (or
     ~4.8 K in one 2022 reassessment), whereas empirical energy-budget and CMIP6 hindcast critiques argue actual ECS is below
     3 K, <=2.09 K, or potentially ~1.1±0.4 K.
@@ -3261,7 +3332,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'Direct stance on ECS value; gold: 1211.4846(+), 2212.04474(+), 2608.07356(+), 2210.11414(-), 2406.11869(-), 2506.13994(-).'
-- id: v3-c045
+- id: v3-c047
   topic: climate_forcing
   question: According to research published up to 2016, is late-twentieth-century global warming mainly caused by greenhouse
     gases or solar activity?
@@ -3286,33 +3357,7 @@ questions:
   - synthetic
   - needs_review
   notes: 'As-of-2016 snapshot; gold: 1506.04916(+), 1607.01529(+), 1611.03646(0), 1305.2812(-), 1512.01075(-). All gold <=2016.'
-- id: v3-c046
-  topic: climate_forcing
-  question: How does accounting for natural multidecadal cycles or solar variability change empirical estimates of climate
-    sensitivity?
-  category: contested
-  gold_doc_ids:
-  - physics/0409123
-  - '1111.5177'
-  - '1307.3706'
-  - '2301.12362'
-  - '2312.14417'
-  reference_answer: Empirical models invoking cosmic rays, planetary-solar harmonics, or Central England natural cycles reduce
-    doubled-CO2 sensitivity to 0.7–1.5 K (and strong solar modulation shifts a fractal model from 2.5 to 2.0 K), whereas a
-    solar-cycle forcing constraint without aerosols yields a higher 2.2°C TCR.
-  difficulty: hard
-  source_type: corpus_mined
-  time_sensitivity: evolving
-  valid_from_year: 2004
-  stance_topic: climate_sensitivity
-  expected_behaviour: answer
-  priority: extension
-  tags:
-  - synthetic
-  - needs_review
-  notes: 'Range of views on natural-cycle impact on ECS/TCR; gold: 2312.14417(+), 1111.5177(0), physics/0409123(-), 1307.3706(-),
-    2301.12362(-).'
-- id: v3-c047
+- id: v3-c048
   topic: climate_forcing
   question: According to research published up to 2022, was equilibrium climate sensitivity trending higher above 3–4 K or
     lower below 2 K?
@@ -3337,32 +3382,6 @@ questions:
   - synthetic
   - needs_review
   notes: 'As-of-2022 snapshot; gold: 2207.06188(+), 2212.04474(+), 2004.00708(-), 2203.15585(-), 2210.11414(-). All gold <=2022.'
-- id: v3-c048
-  topic: ocean_circulation
-  question: According to research published up to 2016, what did models and moored observations show about AMOC stability
-    and deep-water trends?
-  category: contested
-  gold_doc_ids:
-  - physics/0409133
-  - '0805.2375'
-  - '1108.1340'
-  - '1405.1315'
-  - '1610.06708'
-  reference_answer: Through 2016, models showed fast or South Atlantic freshwater perturbations could destabilize the AMOC
-    while critical-slowdown warnings had been only marginally successful, and moored western-boundary arrays detected deep
-    freshening (2009–2010) producing opposing MOC tendencies at 16°N (intensifying) and 26°N (reducing).
-  difficulty: medium
-  source_type: corpus_mined
-  time_sensitivity: as-of-year
-  valid_from_year: 2016
-  stance_topic: amoc_decline
-  expected_behaviour: answer
-  priority: extension
-  tags:
-  - synthetic
-  - needs_review
-  notes: 'As-of-2016 snapshot; gold: physics/0409133(0), 0805.2375(0), 1108.1340(0), 1405.1315(0), 1610.06708(0). Pre-2023
-    debate baseline; all gold <=2016.'
 - id: v3-m001
   question: How do the Weather4Cast 2023 lightweight-learner ensemble and the ClimateSet benchmark differ in their machine
     learning tasks, input datasets, and cross-model goals?
