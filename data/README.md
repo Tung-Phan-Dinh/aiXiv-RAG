@@ -11,6 +11,7 @@ Everything here is regenerable from the Kaggle arXiv snapshot and the scripts, o
 | `cache/nli/` | `aixiv-rag nli` | MiniCheck scores |
 | `mining/*.jsonl` | `scripts/mine_candidates.py` | Candidate abstracts for question writing (seeded) |
 | `questions_raw.jsonl` | `scripts/build_qbank.py` | Every candidate question as the writers produced it |
+| `qbank/candidates/*.jsonl`, `SCHEMA.md` | question writers (agents) | The candidate questions and the brief they were written to: input of `build_qbank.py --candidates data/qbank/candidates` |
 | `qbank/audit_v3.csv` | `scripts/build_qbank.py` | Per-question audit: gold recall@10 on `full`, top score, flags, automatic fixes |
 | `qbank/reserve_v3.jsonl` | `scripts/build_qbank.py` | 82 validated-format candidates beyond the per-category caps |
 | `qbank/extra_gold.json` | `scripts/label_with_qwen.py gold` | Extra gold ids found by the relevance pass |
