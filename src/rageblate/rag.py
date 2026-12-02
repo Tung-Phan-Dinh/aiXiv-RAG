@@ -112,7 +112,9 @@ class Answer:
     usage: dict = field(default_factory=dict)  # tokens and (Ollama) durations of the call that produced it
 
 
-def _finish(text: str, hits: list[Hit], answerer: str, cached: bool, sentinel: str = ABSTAIN, usage: dict | None = None) -> Answer:
+def _finish(
+    text: str, hits: list[Hit], answerer: str, cached: bool, sentinel: str = ABSTAIN, usage: dict | None = None
+) -> Answer:
     in_context = {h.arxiv_id for h in hits}
     cited = extract_citations(text)
     return Answer(
@@ -142,7 +144,9 @@ class OpenAIAnswerer:
         self.llm = llm
         self.prompt_version = prompt_version
         self.system, self.sentinel = PROMPTS[prompt_version]
-        self.name = f"{llm.provider}:{llm.model}:{llm.reasoning_effort or 'default'}:{prompt_version}"
+        describe = getattr(llm, "describe_model", None)
+        model_name = describe() if describe else f"{llm.provider}:{llm.model}:{llm.reasoning_effort or 'default'}"
+        self.name = f"{model_name}:{prompt_version}"
 
     def prompt(self, question: str, hits: list[Hit]) -> tuple[str, str]:
         """(system, user) exactly as sent; equal prompts share one cached response. No hits = closed book

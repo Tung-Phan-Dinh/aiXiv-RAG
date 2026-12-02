@@ -46,14 +46,28 @@ Then fill the results table in `docs/CALIBRATION.md` (Phase F). If the stance la
 
 Write `docs/research/SUMMARY.md` from the report and calibration: findings per arm (closed book, time slices, evidence deletion, stance prevalence), what is validated and what is not, limits.
 
-## 5. Optional: LiteLLM gateway as a second generator
+## 5. LiteLLM gateway as generator and grader (wired on eval-v3)
 
-Access to a LiteLLM gateway was granted on 2026-11-27. It resolves only on a private network (VPN). Not wired in yet.
+This device's LiteLLM server serves Luna 6 (Bedrock) and Qwen 3.8-Flash via chat completions. The project uses Luna 6 as the generator and Qwen 3.8 as the grader so the two stages use different model families. The gateway is VPN-only. Keep both credentials local in `.env` (git-ignored), never in the repo or run logs:
 
-1. On the VPN, add to `.env` (git-ignored; keep the URL out of the repo): `LITELLM_API_KEY=...` and `LITELLM_BASE_URL=...`.
-2. Probe `GET <base>/v1/models`, then test `POST <base>/v1/responses` and `POST <base>/v1/chat/completions` with one model id.
-3. Responses API works: point the existing OpenAI client at the base URL. Only chat completions: add a small client next to `OllamaLLM` with its own cache key and tests.
-4. Use it as a separate answerer with its own run ids, compared to gemma only through `compare-runs` (a robustness check, not a replacement). Check the gateway's usage rules before a large run.
+```dotenv
+LITELLM_API_KEY=<key from the secure store>
+LITELLM_BASE_URL=<HTTPS base URL from the LiteLLM dashboard>
+```
+
+Use the API-backed answerer and grader from the project root; check the plan before launching the long run:
+
+```powershell
+uv run aixiv-rag ablate --answerer litellm --questions questions_v3 --priority core --run-id luna-v3-core --plan-only
+uv run aixiv-rag ablate --answerer litellm --questions questions_v3 --priority core --run-id luna-v3-core --yes
+uv run aixiv-rag grade --run luna-v3-core --task support
+uv run aixiv-rag grade --run luna-v3-core --task correctness
+uv run aixiv-rag grade --run luna-v3-core --task stance
+uv run aixiv-rag nli --run luna-v3-core
+uv run aixiv-rag report --run luna-v3-core
+```
+
+The first command sends no model requests. Review the uncached call count and confirm the gateway's usage rules before using `--yes`; these are real API calls. Every model has separate cache keys and run metadata. Use a different run id for Qwen as a generator. The Bash helper `scripts/run_phase_g.sh` is for the original macOS/Ollama runbook; on Windows, invoke the stages directly as above. Never run two generators into the same `runs/<run_id>`.
 
 ## Housekeeping
 

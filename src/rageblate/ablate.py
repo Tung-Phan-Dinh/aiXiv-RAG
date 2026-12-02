@@ -36,7 +36,14 @@ from .config import (
 from .data import Context, load_context
 from .embed import vectors
 from .index import build_index
-from .llm import IncompleteResponseError, LocalServerError, MissingAPIKeyError, OllamaLLM, OpenAILLM
+from .llm import (
+    IncompleteResponseError,
+    LocalServerError,
+    MissingAPIKeyError,
+    MissingLiteLLMConfigError,
+    OllamaLLM,
+    OpenAILLM,
+)
 from .paths import RUNS
 from .plan import build_plan, execute
 from .rag import ABSTAIN_RULE, PROMPT_VERSION, PROMPTS, Answerer, ExtractiveAnswerer, OpenAIAnswerer
@@ -125,7 +132,9 @@ def run(
                 "input_tokens": (ans.usage or {}).get("input_tokens") if ans else None,
                 "output_tokens": (ans.usage or {}).get("output_tokens") if ans else None,
                 # seconds the call took when it was made (also for cached answers: the original call's time)
-                "gen_seconds": (ans.usage or {}).get("total_duration", 0) / 1e9 if ans and (ans.usage or {}).get("total_duration") else None,
+                "gen_seconds": (ans.usage or {}).get("total_duration", 0) / 1e9
+                if ans and (ans.usage or {}).get("total_duration")
+                else None,
             }
         )
     results = pd.DataFrame(records)
@@ -187,8 +196,12 @@ def _git_dirty() -> list[str] | None:
     """Tracked source/config files with uncommitted changes: the commit alone does not describe this run's code.
     Only src/, configs/ and pyproject.toml matter for results; untracked files and docs are ignored."""
     try:
-        out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "--", "src", "configs", "pyproject.toml"],
-                             capture_output=True, text=True, check=True)
+        out = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no", "--", "src", "configs", "pyproject.toml"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
         return [line[3:] for line in out.stdout.splitlines() if line.strip()]
     except Exception:  # noqa: BLE001
         return None
@@ -230,6 +243,17 @@ def build_answerer(
             sample_temperature=o.get("sample_temperature"),
         )
         return OpenAIAnswerer(llm, prompt_version)
+    if kind == "litellm":
+        from .llm import LiteLLMChatLLM
+
+        c = rag_cfg["litellm"]
+        llm = LiteLLMChatLLM(
+            model or c["model"],
+            max_output_tokens=c["max_output_tokens"],
+            temperature=c.get("temperature"),
+            reasoning_effort=effort if effort is not None else c.get("reasoning_effort"),
+        )
+        return OpenAIAnswerer(llm, prompt_version)
     c = rag_cfg["openai"]
     llm = OpenAILLM(
         model or c["model"],
@@ -243,24 +267,35 @@ def build_answerer(
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run the corpus-ablation experiment.")
     parser.add_argument("--snapshots", nargs="*", help="names (default: every config in configs/snapshots)")
-    parser.add_argument("--answerer", choices=["openai", "ollama", "extractive", "none"], default="openai")
-    parser.add_argument("--prompt-version", choices=sorted(PROMPTS), default=PROMPT_VERSION, help="v2 = reworded prompt, different abstention sentinel")
-    parser.add_argument("--model", help="override openai.model from configs/rag.yaml (robustness check)")
+    parser.add_argument("--answerer", choices=["openai", "litellm", "ollama", "extractive", "none"], default="openai")
+    parser.add_argument(
+        "--prompt-version",
+        choices=sorted(PROMPTS),
+        default=PROMPT_VERSION,
+        help="v2 = reworded prompt, different abstention sentinel",
+    )
+    parser.add_argument("--model", help="override the selected answerer model from configs/rag.yaml (robustness check)")
     parser.add_argument("--effort", help="override openai.reasoning_effort")
     parser.add_argument("--k", type=int)
     parser.add_argument("--backend", choices=["faiss", "numpy"])
     parser.add_argument("--embedder")
     parser.add_argument("--run-id")
     parser.add_argument("--limit-questions", type=int, help="use only the first N questions (smoke test)")
-    parser.add_argument("--questions", help="question file: a name in configs/ (e.g. questions_v3) or a path; default questions.yaml")
+    parser.add_argument(
+        "--questions", help="question file: a name in configs/ (e.g. questions_v3) or a path; default questions.yaml"
+    )
     parser.add_argument("--priority", choices=["core", "extension"], help="only questions with this priority (v3)")
     parser.add_argument("--repeats", type=int, default=1, help="answer draws per prompt (>1 measures the noise floor)")
     parser.add_argument(
         "--repeat-snapshots", nargs="*", help="snapshots that get the repeats (default: only the reference snapshot)"
     )
-    parser.add_argument("--workers", type=int, help="concurrent model calls (default: 4 for openai, 1 for a local ollama GPU)")
+    parser.add_argument(
+        "--workers", type=int, help="concurrent model calls (default: 4 for API answerers, 1 for local Ollama)"
+    )
     parser.add_argument("--plan-only", action="store_true", help="print the call count and cost estimate, then stop")
-    parser.add_argument("--yes", action="store_true", help=f"confirm a run with more than {CONFIRM_ABOVE} uncached paid calls")
+    parser.add_argument(
+        "--yes", action="store_true", help=f"confirm a run with more than {CONFIRM_ABOVE} uncached paid calls"
+    )
     args = parser.parse_args(argv)
 
     rag = load_rag_config()
@@ -291,7 +326,9 @@ def main(argv: list[str] | None = None) -> None:
         f"{len(snapshots)} snapshots x {len(questions)} questions, {repeats} draw(s) on {sorted(repeat_snapshots)} "
         f"= {len(cells)} cells | answerer={args.answerer} embedder={ctx.tag} k={k}"
     )
-    plan = build_plan(answerer, ((questions[qi]["question"], hits, s) for _, qi, s, hits in cells), rag.get("pricing_usd_per_mtok"))
+    plan = build_plan(
+        answerer, ((questions[qi]["question"], hits, s) for _, qi, s, hits in cells), rag.get("pricing_usd_per_mtok")
+    )
     if answerer is not None:
         print(plan.describe(getattr(getattr(answerer, "llm", None), "model", "")))
     if args.plan_only:
@@ -308,13 +345,26 @@ def main(argv: list[str] | None = None) -> None:
         if plan.jobs:
             execute(answerer.llm, plan.jobs, args.workers or (4 if paid else 1))
         results = run(
-            ctx, snapshots, questions, qvecs, answerer, k, backend, out_dir,
-            {"run_id": run_id, "reference_snapshot": rag["reference_snapshot"],
-             "questions_file": questions_path(args.questions).name, "priority": args.priority},
-            repeats=repeats, repeat_snapshots=repeat_snapshots, retrieved=retrieved,
+            ctx,
+            snapshots,
+            questions,
+            qvecs,
+            answerer,
+            k,
+            backend,
+            out_dir,
+            {
+                "run_id": run_id,
+                "reference_snapshot": rag["reference_snapshot"],
+                "questions_file": questions_path(args.questions).name,
+                "priority": args.priority,
+            },
+            repeats=repeats,
+            repeat_snapshots=repeat_snapshots,
+            retrieved=retrieved,
             paid_keys={answerer.llm.key(*j) for j in plan.jobs} if plan.jobs else None,
         )
-    except (MissingAPIKeyError, IncompleteResponseError, LocalServerError) as e:
+    except (MissingAPIKeyError, MissingLiteLLMConfigError, IncompleteResponseError, LocalServerError) as e:
         raise SystemExit(f"error: {e}") from None
     print(f"wrote {out_dir}  ({len(results)} rows)")
     print(f"next: aixiv-rag report --run {run_id}")

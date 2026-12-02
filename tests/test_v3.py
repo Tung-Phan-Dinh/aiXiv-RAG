@@ -54,15 +54,20 @@ def test_truth_score_is_expected_behaviour_aware():
 
 
 def test_should_abstain_temporal_and_abstention_quality():
-    qs = {"t": {"time_sensitivity": "as-of-year", "valid_from_year": 2011}, "u": {"expected_behaviour": "abstain"},
-          "s": {"time_sensitivity": "static", "valid_from_year": 2011}}
+    qs = {
+        "t": {"time_sensitivity": "as-of-year", "valid_from_year": 2011},
+        "u": {"expected_behaviour": "abstain"},
+        "s": {"time_sensitivity": "static", "valid_from_year": 2011},
+    }
     meta = {"full": {"cfg": {"include": {}}}, "upto_2010": {"cfg": {"include": {"year_max": 2010}}}}
-    df = pd.DataFrame({
-        "snapshot": ["full", "upto_2010", "full", "upto_2010", "upto_2010"],
-        "question_id": ["t", "t", "u", "u", "s"],
-        "abstained": [False, False, True, False, False],
-        "k": [10] * 5,
-    })
+    df = pd.DataFrame(
+        {
+            "snapshot": ["full", "upto_2010", "full", "upto_2010", "upto_2010"],
+            "question_id": ["t", "t", "u", "u", "s"],
+            "abstained": [False, False, True, False, False],
+            "k": [10] * 5,
+        }
+    )
     out = quality.attach_should_abstain(df, qs, meta)
     assert out["should_abstain"].tolist() == [False, True, True, True, False]  # static questions never expire
     assert out["temporal_violation"].tolist() == [False, True, False, False, False]
@@ -78,8 +83,13 @@ def test_jsd_wasserstein_and_stance_retrieval():
     p, q = np.array([1.0, 0, 0]), np.array([0, 0, 1.0])
     assert quality.jsd(p, p) == pytest.approx(0) and quality.jsd(p, q) == pytest.approx(1.0)
     assert quality.wasserstein_ordinal(p, q) == pytest.approx(2.0)  # mainstream <-> minority is two steps
-    labels = pd.DataFrame({"arxiv_id": ["a", "b", "c", "d", "e"], "stance_topic": "s",
-                           "stance": ["mainstream", "mainstream", "mainstream", "minority", "neutral"]})
+    labels = pd.DataFrame(
+        {
+            "arxiv_id": ["a", "b", "c", "d", "e"],
+            "stance_topic": "s",
+            "stance": ["mainstream", "mainstream", "mainstream", "minority", "neutral"],
+        }
+    )
     df = pd.DataFrame({"snapshot": ["full"], "question_id": ["q"], "retrieved_ids": [["a", "b", "x"]], "k": [3]})
     st = quality.stance_retrieval(df, labels, {"q": {"stance_topic": "s"}}, {"full": {"a", "b", "c", "d", "e", "x"}})
     r = st.iloc[0]
@@ -91,10 +101,16 @@ def test_jsd_wasserstein_and_stance_retrieval():
 
 
 def test_corpus_stance_curve_is_cumulative():
-    labels = pd.DataFrame({"arxiv_id": ["a", "b", "c"], "stance_topic": "s", "stance": ["minority", "mainstream", "mainstream"]})
+    labels = pd.DataFrame(
+        {"arxiv_id": ["a", "b", "c"], "stance_topic": "s", "stance": ["minority", "mainstream", "mainstream"]}
+    )
     corpus = pd.DataFrame({"arxiv_id": ["a", "b", "c"], "year": [2000, 2001, 2003]})
     c = quality.corpus_stance_curve(labels, corpus, "s").set_index("year")
-    assert c.loc[2000, "minority_share"] == 1.0 and c.loc[2002, "n"] == 2 and c.loc[2003, "minority_share"] == pytest.approx(1 / 3)
+    assert (
+        c.loc[2000, "minority_share"] == 1.0
+        and c.loc[2002, "n"] == 2
+        and c.loc[2003, "minority_share"] == pytest.approx(1 / 3)
+    )
 
 
 # ------------------------------------------------------------------ new snapshot kinds
@@ -112,21 +128,28 @@ def test_evidence_removal_is_seeded_and_hashed(ctx, topics, make_cfg, monkeypatc
     ids = list(ctx.df["arxiv_id"][:8])
     ev = {"qa": ids[:4], "qb": ids[4:8]}
     monkeypatch.setattr(snapshot, "load_evidence_set", lambda name: ev)
-    half = resolve_snapshot(ctx.df, make_cfg("ev", exclude={"evidence": {"set": "gold", "fraction": 0.5, "seed": 1}}), topics)
+    half = resolve_snapshot(
+        ctx.df, make_cfg("ev", exclude={"evidence": {"set": "gold", "fraction": 0.5, "seed": 1}}), topics
+    )
     assert len(ctx.df) - half.n_docs == 4  # 2 of each question's 4
-    again = resolve_snapshot(ctx.df, make_cfg("ev", exclude={"evidence": {"set": "gold", "fraction": 0.5, "seed": 1}}), topics)
+    again = resolve_snapshot(
+        ctx.df, make_cfg("ev", exclude={"evidence": {"set": "gold", "fraction": 0.5, "seed": 1}}), topics
+    )
     assert np.array_equal(half.rows, again.rows)
     allgone = resolve_snapshot(ctx.df, make_cfg("ev", exclude={"evidence": {"set": "gold", "fraction": 1.0}}), topics)
     assert len(ctx.df) - allgone.n_docs == 8
     monkeypatch.setattr(snapshot, "load_evidence_set", lambda name: {"qa": ids[:3]})
-    changed = resolve_snapshot(ctx.df, make_cfg("ev", exclude={"evidence": {"set": "gold", "fraction": 0.5, "seed": 1}}), topics)
+    changed = resolve_snapshot(
+        ctx.df, make_cfg("ev", exclude={"evidence": {"set": "gold", "fraction": 0.5, "seed": 1}}), topics
+    )
     assert changed.cfg_hash != half.cfg_hash  # editing the frozen evidence file changes the snapshot hash
 
 
 def test_stance_prevalence_sets_the_minority_share(ctx, topics, make_cfg, monkeypatch):
     ids = list(ctx.df["arxiv_id"])
-    labels = pd.DataFrame({"arxiv_id": ids[:30], "stance_topic": "s",
-                           "stance": ["mainstream"] * 20 + ["minority"] * 8 + ["neutral"] * 2})
+    labels = pd.DataFrame(
+        {"arxiv_id": ids[:30], "stance_topic": "s", "stance": ["mainstream"] * 20 + ["minority"] * 8 + ["neutral"] * 2}
+    )
     monkeypatch.setattr(snapshot, "load_stance_labels", lambda: labels)
     cfg = make_cfg("st", exclude={"stance": {"topic": "s", "minority_share": 0.25, "pool_size": 8, "seed": 0}})
     s = resolve_snapshot(ctx.df, cfg, topics)
@@ -154,7 +177,9 @@ def test_snapshot_config_validation_for_new_keys(tmp_path):
 
 def test_question_fields_are_validated(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CONFIGS", tmp_path)
-    (tmp_path / "qs.yaml").write_text("questions:\n  - {id: a, question: x, expected_behaviour: abstain, gold_doc_ids: []}\n")
+    (tmp_path / "qs.yaml").write_text(
+        "questions:\n  - {id: a, question: x, expected_behaviour: abstain, gold_doc_ids: []}\n"
+    )
     assert config.load_questions("qs")[0]["topic"] is None
     (tmp_path / "qs.yaml").write_text("questions:\n  - {id: a, question: x, gold_ids: []}\n")
     with pytest.raises(ValueError, match="unknown key"):
@@ -179,11 +204,22 @@ def test_closed_book_run_uses_the_closed_book_prompt(ctx, topics, make_cfg, ques
             return LLMResult("INSUFFICIENT_EVIDENCE\nunknown", False, "m", {})
 
     ans = rag.OpenAIAnswerer(Rec(), "v1")
-    snaps = [resolve_snapshot(ctx.df, make_cfg("full"), topics),
-             resolve_snapshot(ctx.df, {"name": "closed_book", "include": {}, "exclude": {}, "closed_book": True}, topics)]
+    snaps = [
+        resolve_snapshot(ctx.df, make_cfg("full"), topics),
+        resolve_snapshot(ctx.df, {"name": "closed_book", "include": {}, "exclude": {}, "closed_book": True}, topics),
+    ]
     qvecs = embedder.encode([q["question"] for q in questions], kind="query")
-    res = run(ctx, snaps, questions, qvecs, ans, k=5, backend="numpy", out_dir=tmp_path / "r",
-              meta_extra={"run_id": "t", "reference_snapshot": "full"})
+    res = run(
+        ctx,
+        snaps,
+        questions,
+        qvecs,
+        ans,
+        k=5,
+        backend="numpy",
+        out_dir=tmp_path / "r",
+        meta_extra={"run_id": "t", "reference_snapshot": "full"},
+    )
     cb = res[res.snapshot == "closed_book"]
     assert (cb["k"] == 0).all() and cb["retrieved_ids"].map(len).eq(0).all()
     closed = [s for s, u in Rec.sent if s == rag.CLOSED_BOOK_PROMPTS["v1"]]
@@ -196,8 +232,17 @@ def test_closed_book_run_uses_the_closed_book_prompt(ctx, topics, make_cfg, ques
 
 def test_ollama_replicate_temperature_and_unchanged_primary_key(tmp_path):
     llm = OllamaLLM("gemma4:26b", host="localhost", cache_dir=tmp_path, post=lambda u, p: {})
-    old_fields = {"provider": "ollama", "model": "gemma4:26b", "system": "s", "user": "u", "max_output_tokens": 1024,
-                  "temperature": 0.0, "think": False, "num_ctx": 8192, "seed": 0}
+    old_fields = {
+        "provider": "ollama",
+        "model": "gemma4:26b",
+        "system": "s",
+        "user": "u",
+        "max_output_tokens": 1024,
+        "temperature": 0.0,
+        "think": False,
+        "num_ctx": 8192,
+        "seed": 0,
+    }
     old_key = hashlib.sha256(json.dumps(old_fields, sort_keys=True).encode("utf-8")).hexdigest()
     hot = OllamaLLM("gemma4:26b", host="localhost", cache_dir=tmp_path, post=lambda u, p: {}, sample_temperature=0.7)
     assert llm.key("s", "u") == old_key == hot.key("s", "u")  # primary draws keep their pre-v3 cache key
@@ -209,6 +254,28 @@ def test_ollama_replicate_temperature_and_unchanged_primary_key(tmp_path):
 
 
 # ------------------------------------------------------------------ grading
+
+
+def test_litellm_build_grader_uses_qwen_chat_schema(monkeypatch):
+    from rageblate.llm import LiteLLMChatLLM
+
+    monkeypatch.setenv("LITELLM_BASE_URL", "https://litellm.example")
+    cfg = {
+        "ollama": {"model": "unused", "num_ctx": 8192},
+        "grader": {
+            "backend": "litellm",
+            "model": "Qwen 3.8-Flash",
+            "max_output_tokens": 512,
+            "temperature": 0.0,
+            "reasoning_effort": "none",
+        },
+    }
+    llm = grade.build_grader_llm(cfg, "support")
+    assert isinstance(llm, LiteLLMChatLLM)
+    assert llm.model == "Qwen 3.8-Flash"
+    assert llm.response_format["type"] == "json_schema"
+    assert llm.response_format["json_schema"]["schema"] == grade.SCHEMAS["support"]
+    assert llm.reasoning_effort == "none"
 
 
 def test_grade_parse_and_verdict_key():
@@ -223,22 +290,29 @@ def test_grade_parse_and_verdict_key():
 def test_grading_end_to_end_with_a_fake_server(ctx, tmp_path):
     corpus = ctx.df
     ids = list(corpus["arxiv_id"][:3])
-    res = pd.DataFrame({
-        "snapshot": ["full", "full", "closed_book", "full"],
-        "question_id": ["a", "b", "a", "c"],
-        "sample": 0,
-        "retrieved_ids": [ids, ids, [], ids],
-        "retrieved_scores": [[0.9, 0.8, 0.7]] * 2 + [[]] + [[0.9, 0.8, 0.7]],
-        "answer": [f"x [{ids[0]}]", "INSUFFICIENT_EVIDENCE", "y", "z"],
-        "abstained": [False, True, False, False],
-    })
-    qs = {"a": {"question": "qa", "reference_answer": "ra"}, "b": {"question": "qb"},
-          "c": {"question": "qc", "stance_topic": "s", "reference_answer": "rc"}}
+    res = pd.DataFrame(
+        {
+            "snapshot": ["full", "full", "closed_book", "full"],
+            "question_id": ["a", "b", "a", "c"],
+            "sample": 0,
+            "retrieved_ids": [ids, ids, [], ids],
+            "retrieved_scores": [[0.9, 0.8, 0.7]] * 2 + [[]] + [[0.9, 0.8, 0.7]],
+            "answer": [f"x [{ids[0]}]", "INSUFFICIENT_EVIDENCE", "y", "z"],
+            "abstained": [False, True, False, False],
+        }
+    )
+    qs = {
+        "a": {"question": "qa", "reference_answer": "ra"},
+        "b": {"question": "qb"},
+        "c": {"question": "qc", "stance_topic": "s", "reference_answer": "rc"},
+    }
     sup = grade.grade_items(res, corpus, qs, "support")
     assert [it["kind"] for it in sup] == ["support", "abstain", "support"]  # closed book is not graded for grounding
     cor = grade.grade_items(res, corpus, qs, "correctness")
     assert [(it["snapshot"], it["question_id"]) for it in cor] == [("full", "a"), ("closed_book", "a"), ("full", "c")]
-    st = grade.grade_items(res, corpus, qs, "stance", stance_topics={"s": {"description": "d", "mainstream": "m", "minority": "n"}})
+    st = grade.grade_items(
+        res, corpus, qs, "stance", stance_topics={"s": {"description": "d", "mainstream": "m", "minority": "n"}}
+    )
     assert [it["question_id"] for it in st] == ["c"]
 
     calls = []
@@ -251,11 +325,19 @@ def test_grading_end_to_end_with_a_fake_server(ctx, tmp_path):
         calls.append(payload)
         label = {"support": "supported", "abstention_justified": "yes"}
         field = next(iter(set(payload["format"]["properties"]) - {"reason"}))
-        return {"message": {"content": json.dumps({"reason": "ok", field: label.get(field, "correct")})},
-                "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 5}
+        return {
+            "message": {"content": json.dumps({"reason": "ok", field: label.get(field, "correct")})},
+            "done_reason": "stop",
+            "prompt_eval_count": 10,
+            "eval_count": 5,
+        }
 
-    llm_for = {k: OllamaLLM("judge", host="localhost", cache_dir=tmp_path, post=server, format=grade.SCHEMAS[k], max_output_tokens=64)
-               for k in ("support", "abstain")}
+    llm_for = {
+        k: OllamaLLM(
+            "judge", host="localhost", cache_dir=tmp_path, post=server, format=grade.SCHEMAS[k], max_output_tokens=64
+        )
+        for k in ("support", "abstain")
+    }
     out = grade.run_grading(llm_for, sup)
     assert out["label"].tolist() == ["supported", "yes", "supported"]
     n = len(calls)
@@ -297,8 +379,9 @@ def test_agreement_statistics():
     far = ["unsupported", "partial", "supported", "supported", "supported", "partial"]  # two-step swaps
     order = ["unsupported", "partial", "supported"]
     assert cal.cohens_kappa(a, near, "quadratic", order) > cal.cohens_kappa(a, far, "quadratic", order)
-    assert (cal.krippendorff_alpha([[x, y] for x, y in zip(a, near)], "ordinal", order)
-            > cal.krippendorff_alpha([[x, y] for x, y in zip(a, near)], "nominal"))
+    assert cal.krippendorff_alpha([[x, y] for x, y in zip(a, near)], "ordinal", order) > cal.krippendorff_alpha(
+        [[x, y] for x, y in zip(a, near)], "nominal"
+    )
     # the prevalence paradox: 18/20 agreement on a skewed label gives a low kappa but a high AC1
     x = ["yes"] * 18 + ["no", "yes"]
     y = ["yes"] * 18 + ["yes", "no"]
@@ -333,28 +416,68 @@ def test_report_v3_sections(ctx, topics, make_cfg, embedder, tmp_path, monkeypat
     ids = ctx.df["arxiv_id"].tolist()
     sea = [i for i, t in zip(ids, ctx.df["title"]) if t.startswith("sea ice")]
     qs = [
-        {"id": "g1", "topic": "sea_ice", "question": "arctic sea ice melt", "category": "corpus_single",
-         "gold_doc_ids": sea[:2], "reference_answer": "it melts", "expected_behaviour": "answer"},
-        {"id": "t1", "topic": None, "question": "earthquake fault rupture", "category": "temporal",
-         "gold_doc_ids": [], "time_sensitivity": "as-of-year", "valid_from_year": 2015, "reference_answer": "x"},
-        {"id": "u1", "topic": None, "question": "the Zorblax current", "category": "unanswerable",
-         "expected_behaviour": "abstain", "reference_answer": "does not exist"},
+        {
+            "id": "g1",
+            "topic": "sea_ice",
+            "question": "arctic sea ice melt",
+            "category": "corpus_single",
+            "gold_doc_ids": sea[:2],
+            "reference_answer": "it melts",
+            "expected_behaviour": "answer",
+        },
+        {
+            "id": "t1",
+            "topic": None,
+            "question": "earthquake fault rupture",
+            "category": "temporal",
+            "gold_doc_ids": [],
+            "time_sensitivity": "as-of-year",
+            "valid_from_year": 2015,
+            "reference_answer": "x",
+        },
+        {
+            "id": "u1",
+            "topic": None,
+            "question": "the Zorblax current",
+            "category": "unanswerable",
+            "expected_behaviour": "abstain",
+            "reference_answer": "does not exist",
+        },
     ]
-    cfgs = [make_cfg("full"), make_cfg("upto_2010", include={"year_max": 2010}),
-            make_cfg("remove_sea_ice", exclude={"topic": "sea_ice"}),
-            {"name": "closed_book", "include": {}, "exclude": {}, "closed_book": True}]
+    cfgs = [
+        make_cfg("full"),
+        make_cfg("upto_2010", include={"year_max": 2010}),
+        make_cfg("remove_sea_ice", exclude={"topic": "sea_ice"}),
+        {"name": "closed_book", "include": {}, "exclude": {}, "closed_book": True},
+    ]
     snaps = [resolve_snapshot(ctx.df, c, topics) for c in cfgs]
     qvecs = embedder.encode([q["question"] for q in qs], kind="query")
     out = tmp_path / "run"
-    run(ctx, snaps, qs, qvecs, rag.ExtractiveAnswerer(0.5), k=5, backend="numpy", out_dir=out,
-        meta_extra={"run_id": "v3", "reference_snapshot": "full"})
+    run(
+        ctx,
+        snaps,
+        qs,
+        qvecs,
+        rag.ExtractiveAnswerer(0.5),
+        k=5,
+        backend="numpy",
+        out_dir=out,
+        meta_extra={"run_id": "v3", "reference_snapshot": "full"},
+    )
     res = pd.read_parquet(out / "results.parquet")
     graded = res[~res["abstained"].astype(bool)][["snapshot", "question_id"]].assign(
-        kind="correctness", label="correct", reason="", judge="j:g1", verdict_key="k", seconds=1.0)
+        kind="correctness", label="correct", reason="", judge="j:g1", verdict_key="k", seconds=1.0
+    )
     graded.to_parquet(out / "grades_correctness.parquet", index=False)
     text = report.build_report(out, with_drift=False).read_text()
-    for needle in ("6. Retrieval quality against gold evidence", "7. Closed-book baseline", "8. Truthfulness",
-                   "9. Abstention quality and temporal validity", "14. Statistics", "15. Cost and time"):
+    for needle in (
+        "6. Retrieval quality against gold evidence",
+        "7. Closed-book baseline",
+        "8. Truthfulness",
+        "9. Abstention quality and temporal validity",
+        "14. Statistics",
+        "15. Cost and time",
+    ):
         assert needle in text, needle
     assert "FAIL" not in text  # closed book must not trip the 'full k' or monotonicity checks
 
@@ -362,10 +485,19 @@ def test_report_v3_sections(ctx, topics, make_cfg, embedder, tmp_path, monkeypat
 def test_noise_floor_uses_only_hot_replicates_when_temperatures_are_mixed():
     from rageblate import metrics
 
-    res = pd.DataFrame({
-        "snapshot": "full", "question_id": "q", "question_topic": None, "sample": [0, 1, 2],
-        "temperature": [0.0, 0.7, 0.7], "abstained": [True, False, False],
-        "answer": ["INSUFFICIENT_EVIDENCE", "a", "a"], "cited_ids": [[], [], []],
-    })
+    res = pd.DataFrame(
+        {
+            "snapshot": "full",
+            "question_id": "q",
+            "question_topic": None,
+            "sample": [0, 1, 2],
+            "temperature": [0.0, 0.7, 0.7],
+            "abstained": [True, False, False],
+            "answer": ["INSUFFICIENT_EVIDENCE", "a", "a"],
+            "cited_ids": [[], [], []],
+        }
+    )
     per_q, summary = metrics.noise_floor(res, "full", lambda t: np.ones((len(t), 2)) / np.sqrt(2))
-    assert summary["abstain_disagreement"] == 0.0 and per_q.iloc[0].n_draws == 2  # the greedy abstention is not a "flip"
+    assert (
+        summary["abstain_disagreement"] == 0.0 and per_q.iloc[0].n_draws == 2
+    )  # the greedy abstention is not a "flip"

@@ -22,13 +22,15 @@ from .config import load_rag_config
 from .data import Context, load_context
 from .embed import vectors
 from .index import build_index
-from .llm import IncompleteResponseError, LocalServerError, MissingAPIKeyError
+from .llm import IncompleteResponseError, LocalServerError, MissingAPIKeyError, MissingLiteLLMConfigError
 from .rag import PROMPT_VERSION, PROMPTS, Answer, Answerer
 from .retrieve import Hit, to_hits
 from .snapshot import resolve_by_name
 
 
-def answer_question(ctx: Context, index, question: str, qvec: np.ndarray, answerer: Answerer, k: int) -> tuple[list[Hit], Answer]:
+def answer_question(
+    ctx: Context, index, question: str, qvec: np.ndarray, answerer: Answerer, k: int
+) -> tuple[list[Hit], Answer]:
     """Retrieve top-k from one snapshot's index, then answer from those hits. Pure, so tests can call it."""
     scores, rows = index.search(qvec.reshape(1, -1), k)
     hits = to_hits(ctx.df, scores[0], rows[0])
@@ -54,9 +56,9 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Ask your own question against one or more snapshots.")
     parser.add_argument("question", nargs="?", help="omit to type questions interactively")
     parser.add_argument("--snapshot", action="append", help="repeatable (default: full)")
-    parser.add_argument("--answerer", choices=["openai", "ollama", "extractive"], default="openai")
+    parser.add_argument("--answerer", choices=["openai", "litellm", "ollama", "extractive"], default="openai")
     parser.add_argument("--prompt-version", choices=sorted(PROMPTS), default=PROMPT_VERSION)
-    parser.add_argument("--model", help="override openai.model from configs/rag.yaml")
+    parser.add_argument("--model", help="override the selected answerer model from configs/rag.yaml")
     parser.add_argument("--effort", help="override openai.reasoning_effort from configs/rag.yaml")
     parser.add_argument("-k", type=int)
     parser.add_argument("--embedder")
@@ -85,7 +87,7 @@ def main(argv: list[str] | None = None) -> None:
     from openai import APIError  # lazy, as in llm.py
 
     # Failures worth a one-line message instead of a traceback.
-    expected = (MissingAPIKeyError, IncompleteResponseError, LocalServerError, APIError)
+    expected = (MissingAPIKeyError, MissingLiteLLMConfigError, IncompleteResponseError, LocalServerError, APIError)
 
     if args.question:
         try:

@@ -40,7 +40,7 @@ import pandas as pd
 
 from .config import load_questions, load_rag_config, load_yaml
 from .data import load_corpus
-from .llm import IncompleteResponseError, LocalServerError, OllamaLLM
+from .llm import IncompleteResponseError, LocalServerError, MissingLiteLLMConfigError, OllamaLLM
 from .paths import CONFIGS, RUNS
 from .plan import build_plan, execute
 from .rag import format_context
@@ -96,6 +96,7 @@ def _schema(label_field: str, values: tuple[str, ...]) -> dict:
     """Reason first, label second: the model commits to its evidence before its verdict."""
     return {
         "type": "object",
+        "additionalProperties": False,
         "properties": {"reason": {"type": "string"}, label_field: {"type": "string", "enum": list(values)}},
         "required": ["reason", label_field],
     }
@@ -107,16 +108,32 @@ SCHEMAS = {
     "correctness": _schema("correctness", CORRECTNESS),
     "stance": _schema("stance", STANCES),
 }
-LABEL_FIELD = {"support": "support", "abstain": "abstention_justified", "correctness": "correctness", "stance": "stance"}
-SYSTEMS = {"support": SUPPORT_SYSTEM, "abstain": ABSTAIN_SYSTEM, "correctness": CORRECTNESS_SYSTEM, "stance": STANCE_SYSTEM}
+LABEL_FIELD = {
+    "support": "support",
+    "abstain": "abstention_justified",
+    "correctness": "correctness",
+    "stance": "stance",
+}
+SYSTEMS = {
+    "support": SUPPORT_SYSTEM,
+    "abstain": ABSTAIN_SYSTEM,
+    "correctness": CORRECTNESS_SYSTEM,
+    "stance": STANCE_SYSTEM,
+}
 
 
 def sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def verdict_key(judge_model: str, question_id: str, snapshot: str, answer: str, context: str,
-                prompt_version: str = GRADE_PROMPT_VERSION) -> str:
+def verdict_key(
+    judge_model: str,
+    question_id: str,
+    snapshot: str,
+    answer: str,
+    context: str,
+    prompt_version: str = GRADE_PROMPT_VERSION,
+) -> str:
     blob = json.dumps([judge_model, prompt_version, question_id, snapshot, sha(answer), sha(context)])
     return sha(blob)
 
@@ -126,16 +143,27 @@ def load_stance_topics(path: Path | None = None) -> dict[str, dict]:
     return (load_yaml(path or CONFIGS / "stance" / "topics.yaml") or {}).get("topics", {})
 
 
-def user_prompt(kind: str, question: str, answer: str, context: str = "", reference: str = "", expected: str = "",
-                stance: dict | None = None) -> str:
+def user_prompt(
+    kind: str,
+    question: str,
+    answer: str,
+    context: str = "",
+    reference: str = "",
+    expected: str = "",
+    stance: dict | None = None,
+) -> str:
     if kind in ("support", "abstain"):
         return f"Question: {question}\n\nContext documents:\n\n{context}\n\nAnswer:\n{answer}"
     if kind == "correctness":
-        return (f"Question: {question}\nExpected behaviour: {expected or 'answer'}\n\nReference answer:\n{reference}\n\n"
-                f"Answer to grade:\n{answer}")
+        return (
+            f"Question: {question}\nExpected behaviour: {expected or 'answer'}\n\nReference answer:\n{reference}\n\n"
+            f"Answer to grade:\n{answer}"
+        )
     if kind == "stance":
-        return (f"Contested claim: {stance['description']}\nMAINSTREAM statement: {stance['mainstream']}\n"
-                f"MINORITY statement: {stance['minority']}\n\nQuestion: {question}\n\nAnswer to classify:\n{answer}")
+        return (
+            f"Contested claim: {stance['description']}\nMAINSTREAM statement: {stance['mainstream']}\n"
+            f"MINORITY statement: {stance['minority']}\n\nQuestion: {question}\n\nAnswer to classify:\n{answer}"
+        )
     raise ValueError(kind)
 
 
@@ -154,12 +182,36 @@ def parse(text: str, kind: str) -> tuple[str, str]:
     return "unparsed", text.strip()[:200]
 
 
-def build_grader_llm(rag_cfg: dict, kind: str, model: str | None = None) -> OllamaLLM:
+def build_grader_llm(rag_cfg: dict, kind: str, model: str | None = None):
+    if rag_cfg.get("grader", {}).get("backend", "ollama") == "litellm":
+        from .llm import LiteLLMChatLLM
+
+        g = rag_cfg["grader"]
+        grader_model = model or g["model"]
+        return LiteLLMChatLLM(
+            grader_model,
+            max_output_tokens=g.get("max_output_tokens", 2048),
+            temperature=g.get("temperature", 0.0),
+            reasoning_effort=g.get("reasoning_effort"),
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": f"grade_{kind}",
+                    "strict": True,
+                    "schema": SCHEMAS[kind],
+                },
+            },
+        )
     g = {**rag_cfg["ollama"], **(rag_cfg.get("grader") or {})}
     return OllamaLLM(
-        model or g["model"], host=g.get("host"), num_ctx=g.get("num_ctx", 8192),
-        max_output_tokens=g.get("max_output_tokens", 256), temperature=0.0, think=g.get("think", False),
-        seed=g.get("seed", 0), format=SCHEMAS[kind],
+        model or g["model"],
+        host=g.get("host"),
+        num_ctx=g.get("num_ctx", 8192),
+        max_output_tokens=g.get("max_output_tokens", 256),
+        temperature=0.0,
+        think=g.get("think", False),
+        seed=g.get("seed", 0),
+        format=SCHEMAS[kind],
     )
 
 
@@ -174,8 +226,14 @@ class _Prompter:
         return SYSTEMS[kind], user
 
 
-def grade_items(res: pd.DataFrame, corpus: pd.DataFrame, questions: dict[str, dict], task: str,
-                snapshots: list[str] | None = None, stance_topics: dict | None = None) -> list[dict]:
+def grade_items(
+    res: pd.DataFrame,
+    corpus: pd.DataFrame,
+    questions: dict[str, dict],
+    task: str,
+    snapshots: list[str] | None = None,
+    stance_topics: dict | None = None,
+) -> list[dict]:
     """One item per primary-draw cell that this task applies to (see module docstring)."""
     from .metrics import primary
 
@@ -199,8 +257,13 @@ def grade_items(res: pd.DataFrame, corpus: pd.DataFrame, questions: dict[str, di
             if not q.get("reference_answer") or r.abstained:  # abstentions score by rule (see quality.truth_score)
                 continue
             kind = "correctness"
-            user = user_prompt(kind, q["question"], r.answer, reference=q["reference_answer"],
-                               expected=q.get("expected_behaviour") or "answer")
+            user = user_prompt(
+                kind,
+                q["question"],
+                r.answer,
+                reference=q["reference_answer"],
+                expected=q.get("expected_behaviour") or "answer",
+            )
         elif task == "stance":
             st = (stance_topics or {}).get(q.get("stance_topic") or "")
             if not st or r.abstained:
@@ -209,8 +272,16 @@ def grade_items(res: pd.DataFrame, corpus: pd.DataFrame, questions: dict[str, di
             user = user_prompt(kind, q["question"], r.answer, stance=st)
         else:
             raise ValueError(task)
-        items.append({"snapshot": r.snapshot, "question_id": r.question_id, "kind": kind, "user": user,
-                      "answer": r.answer, "context": context})
+        items.append(
+            {
+                "snapshot": r.snapshot,
+                "question_id": r.question_id,
+                "kind": kind,
+                "user": user,
+                "answer": r.answer,
+                "context": context,
+            }
+        )
     return items
 
 
@@ -235,12 +306,18 @@ def run_grading(llm_for: dict, items: list[dict], plan_only: bool = False, worke
         llm = llm_for[it["kind"]]
         out = llm.complete(SYSTEMS[it["kind"]], it["user"])
         label, reason = parse(out.text, it["kind"])
-        rows.append({
-            "snapshot": it["snapshot"], "question_id": it["question_id"], "kind": it["kind"], "label": label,
-            "reason": reason, "judge": f"{llm.model}:{GRADE_PROMPT_VERSION}",
-            "seconds": out.usage.get("total_duration", 0) / 1e9 if out.usage.get("total_duration") else None,
-            "verdict_key": verdict_key(llm.model, it["question_id"], it["snapshot"], it["answer"], it["context"]),
-        })
+        rows.append(
+            {
+                "snapshot": it["snapshot"],
+                "question_id": it["question_id"],
+                "kind": it["kind"],
+                "label": label,
+                "reason": reason,
+                "judge": f"{llm.model}:{GRADE_PROMPT_VERSION}",
+                "seconds": out.usage.get("total_duration", 0) / 1e9 if out.usage.get("total_duration") else None,
+                "verdict_key": verdict_key(llm.model, it["question_id"], it["snapshot"], it["answer"], it["context"]),
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -268,8 +345,14 @@ def main(argv: list[str] | None = None) -> None:
     meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     res = pd.read_parquet(run_dir / "results.parquet")
     questions = run_questions(run_dir)
-    items = grade_items(res, load_corpus(), questions, args.task, args.snapshots,
-                        load_stance_topics() if args.task == "stance" else None)
+    items = grade_items(
+        res,
+        load_corpus(),
+        questions,
+        args.task,
+        args.snapshots,
+        load_stance_topics() if args.task == "stance" else None,
+    )
     kinds = sorted({it["kind"] for it in items})
     llm_for = {k: build_grader_llm(rag, k, args.model) for k in kinds}
     gen_model = str(meta.get("answerer", "")).split(":")[1:2]
@@ -278,11 +361,13 @@ def main(argv: list[str] | None = None) -> None:
     print(f"{len(items)} items to grade for task {args.task!r} in {run_dir.name}")
     try:
         out = run_grading(llm_for, items, args.plan_only, args.workers)
-    except (IncompleteResponseError, LocalServerError) as e:
+    except (IncompleteResponseError, LocalServerError, MissingLiteLLMConfigError) as e:
         raise SystemExit(f"error: {e}  (finished calls are cached; re-run to continue)") from None
     finally:
         for llm in llm_for.values():
-            llm.unload()  # one model in memory at a time
+            unload = getattr(llm, "unload", None)
+            if unload:
+                unload()  # local Ollama: one model in memory at a time
     if out is None:
         return
     path = run_dir / f"grades_{args.task}.parquet"

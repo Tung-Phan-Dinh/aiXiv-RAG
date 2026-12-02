@@ -129,6 +129,7 @@ a VM hold memory: close them for long runs.
 | `AlignmentError: shape` / `not L2-normalised` | Stale or hand-edited embeddings. Re-run `embed`. |
 | `OMP: Error #15` | torch and FAISS ended up in one process. Restore the separation; do not set `KMP_DUPLICATE_LIB_OK`. |
 | `OPENAI_API_KEY is not set` | Add it to `.env`, or use `--answerer extractive`. |
+| `LITELLM_API_KEY` / `LITELLM_BASE_URL` missing | Set both in the local git-ignored `.env`; the base URL must be HTTPS and the key is never logged. |
 | `IncompleteResponseError` | The model used up `max_output_tokens` (hidden reasoning counts). Raise `max_output_tokens` or lower `reasoning_effort` in `configs/rag.yaml` and re-run; finished calls are cached. |
 | `400 ... reasoning.effort` | The model does not accept that effort value (e.g. `gpt-6.1-sol` rejects `none` and `minimal`). Pick another in `configs/rag.yaml`. |
 | `ValueError: unknown key(s)` | Typo in a snapshot YAML. Allowed keys are listed in the message. |

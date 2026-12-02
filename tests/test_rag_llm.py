@@ -15,7 +15,13 @@ def hit(i, score=0.9, aid=None, year=2010):
 
 def test_extract_citations_formats():
     text = "A [0704.0001]. B [physics/0501001, 0704.0002v2]. C [hep-th/9901001; math.AG/0001001] D [1] [see note]."
-    assert rag.extract_citations(text) == ["0704.0001", "physics/0501001", "0704.0002", "hep-th/9901001", "math.AG/0001001"]
+    assert rag.extract_citations(text) == [
+        "0704.0001",
+        "physics/0501001",
+        "0704.0002",
+        "hep-th/9901001",
+        "math.AG/0001001",
+    ]
     assert rag.extract_citations("no brackets 0704.0001") == []
     assert rag.extract_citations("[0704.0001] again [0704.0001]") == ["0704.0001"]  # de-duplicated
 
@@ -26,8 +32,10 @@ def test_is_abstain_finds_the_sentinel_anywhere():
     # real shapes from local models (2026-11-15 survey): refusal sentence first, sentinel after it
     assert rag.is_abstain("The context documents do not provide information on X. INSUFFICIENT_EVIDENCE\nNothing on X.")
     assert rag.is_abstain("Based on the provided documents, there is **INSUFFICIENT_EVIDENCE** to answer this.")
-    assert rag.is_abstain("While [2410.19934] discusses torques, none describe the mechanism. NO_SUPPORTING_EVIDENCE",
-                          sentinel=rag.ABSTAIN_V2)
+    assert rag.is_abstain(
+        "While [2410.19934] discusses torques, none describe the mechanism. NO_SUPPORTING_EVIDENCE",
+        sentinel=rag.ABSTAIN_V2,
+    )
     assert rag.is_abstain("...cannot be answered based on the given context [INSUFFICIENT_EVIDENCE].")
     # whole word only, and each prompt version has its own sentinel
     assert not rag.is_abstain("INSUFFICIENT_EVIDENCES are not a thing")
@@ -160,6 +168,90 @@ def test_missing_api_key_raises_clear_error(tmp_path, monkeypatch):
     monkeypatch.setattr(llm_mod, "load_dotenv", lambda *a, **k: None)  # never read a real .env in tests
     with pytest.raises(MissingAPIKeyError, match="OPENAI_API_KEY"):
         OpenAILLM("m", cache_dir=tmp_path).complete("s", "u")
+
+
+class _ChatClient:
+    def __init__(self, content="answer text", finish_reason="stop"):
+        self.calls = []
+        self.content, self.finish_reason = content, finish_reason
+        self.chat = SimpleNamespace(completions=self)
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=self.content), finish_reason=self.finish_reason)],
+            usage=SimpleNamespace(
+                prompt_tokens=12,
+                completion_tokens=7,
+                completion_tokens_details=SimpleNamespace(reasoning_tokens=2),
+            ),
+            model="served-alias-v1",
+        )
+
+
+def test_litellm_chat_completions_cache_and_usage(tmp_path, monkeypatch):
+    from rageblate.llm import LiteLLMChatLLM
+
+    monkeypatch.setenv("LITELLM_BASE_URL", "https://litellm.example")
+    client = _ChatClient()
+    llm = LiteLLMChatLLM("Luna 6 (Bedrock)", cache_dir=tmp_path, client=client)
+
+    first = llm.complete("system", "user")
+    second = llm.complete("system", "user")
+
+    assert first.text == second.text == "answer text"
+    assert (first.cached, second.cached) == (False, True)
+    assert first.usage == {"input_tokens": 12, "output_tokens": 7, "reasoning_tokens": 2}
+    assert len(client.calls) == 1
+    assert client.calls[0]["messages"] == [{"role": "system", "content": "system"}, {"role": "user", "content": "user"}]
+    assert client.calls[0]["max_tokens"] == 4096 and client.calls[0]["temperature"] == 0.0
+    record = json.loads(next(tmp_path.glob("*.json")).read_text())
+    assert record["provider"] == "litellm" and record["response_model"] == "served-alias-v1"
+
+
+def test_litellm_cache_key_separates_gateway_model_and_response_format(tmp_path, monkeypatch):
+    from rageblate.llm import LiteLLMChatLLM
+
+    monkeypatch.setenv("LITELLM_BASE_URL", "https://litellm.example")
+    plain = LiteLLMChatLLM("qwen", cache_dir=tmp_path, client=_ChatClient())
+    constrained = LiteLLMChatLLM(
+        "qwen", cache_dir=tmp_path, client=_ChatClient(), response_format={"type": "json_object"}
+    )
+    assert plain.key("s", "u") != OpenAILLM("qwen", cache_dir=tmp_path, client=_Client()).key("s", "u")
+    assert plain.key("s", "u") != constrained.key("s", "u")
+
+
+def test_litellm_requires_https_base_url_and_api_key(tmp_path, monkeypatch):
+    from rageblate.llm import LiteLLMChatLLM, MissingLiteLLMConfigError
+
+    monkeypatch.setenv("LITELLM_BASE_URL", "http://litellm.example")
+    with pytest.raises(MissingLiteLLMConfigError, match="HTTPS"):
+        LiteLLMChatLLM("m", cache_dir=tmp_path, client=_ChatClient())
+
+    monkeypatch.setenv("LITELLM_BASE_URL", "https://litellm.example")
+    monkeypatch.delenv("LITELLM_API_KEY", raising=False)
+    with pytest.raises(MissingLiteLLMConfigError, match="LITELLM_API_KEY"):
+        LiteLLMChatLLM("m", cache_dir=tmp_path).complete("s", "u")
+
+
+def test_litellm_rejects_truncated_chat_completions(tmp_path, monkeypatch):
+    from rageblate.llm import LiteLLMChatLLM
+
+    monkeypatch.setenv("LITELLM_BASE_URL", "https://litellm.example")
+    llm = LiteLLMChatLLM("m", cache_dir=tmp_path, client=_ChatClient(finish_reason="length"))
+    with pytest.raises(IncompleteResponseError):
+        llm.complete("s", "u")
+    assert not list(tmp_path.glob("*.json"))
+
+
+def test_litellm_qwen_no_thinking_sets_budget_controls(tmp_path, monkeypatch):
+    from rageblate.llm import LiteLLMChatLLM
+
+    monkeypatch.setenv("LITELLM_BASE_URL", "https://litellm.example")
+    client = _ChatClient()
+    llm = LiteLLMChatLLM("Qwen 3.8-Flash", cache_dir=tmp_path, client=client, reasoning_effort="none")
+    llm.complete("system", "user")
+    assert client.calls[0]["extra_body"] == {"enable_thinking": False, "thinking_budget": 0}
 
 
 def test_openai_answerer_parses_citations_and_abstention(tmp_path):
@@ -295,6 +387,8 @@ def test_unreachable_server_is_retried_then_succeeds(monkeypatch):
     assert len(calls) == 3 and waits == [10, 30]
 
     calls.clear()
-    monkeypatch.setattr(llm_mod.urllib.request, "urlopen", lambda req, timeout: (_ for _ in ()).throw(urllib.error.URLError("down")))
+    monkeypatch.setattr(
+        llm_mod.urllib.request, "urlopen", lambda req, timeout: (_ for _ in ()).throw(urllib.error.URLError("down"))
+    )
     with pytest.raises(llm_mod.LocalServerError, match="Tailscale"):
         llm_mod._http_post_json("http://x/api/chat", {}, timeout=1, retries=2)

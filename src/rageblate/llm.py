@@ -30,6 +30,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .config import load_dotenv
 from .paths import CACHE
@@ -48,6 +49,10 @@ class IncompleteResponseError(RuntimeError):
 
 class LocalServerError(RuntimeError):
     """The local model server is unreachable or rejected the request."""
+
+
+class MissingLiteLLMConfigError(RuntimeError):
+    """The LiteLLM gateway API key or base URL is not configured."""
 
 
 def _write_cache(path: Path, record: dict) -> None:
@@ -77,29 +82,67 @@ class OpenAILLM:
         reasoning_effort: str | None = None,
         cache_dir: Path = CACHE / "llm",
         client=None,
+        base_url: str | None = None,
+        api_key_env: str = "OPENAI_API_KEY",
+        provider: str = PROVIDER,
+        api_mode: str = "responses",
+        response_format: dict | None = None,
+        base_url_env: str | None = None,
     ):
+        if api_mode not in {"responses", "chat_completions"}:
+            raise ValueError(f"unsupported OpenAI API mode: {api_mode}")
         self.model, self.max_output_tokens, self.temperature = model, max_output_tokens, temperature
         self.reasoning_effort = reasoning_effort
+        self.base_url, self.base_url_env, self.api_key_env, self.provider = (
+            base_url,
+            base_url_env,
+            api_key_env,
+            provider,
+        )
+        self.api_mode, self.response_format = api_mode, response_format
+        self._client_scope = self.provider
+        if self.provider == "litellm":
+            load_dotenv()
+            url = self.base_url or os.environ.get(self.base_url_env or "")
+            if url and (urlsplit(url).scheme != "https" or not urlsplit(url).netloc):
+                raise MissingLiteLLMConfigError("LITELLM_BASE_URL must be a valid HTTPS URL.")
+            self._client_scope = f"{self.provider}:{url.rstrip('/')}" if url else self.provider
         self.cache_dir = Path(cache_dir)
         self._client = client
         self._send_temperature = temperature is not None
+        self._send_temperature_checked = False
 
     def _get_client(self):
         if self._client is None:
             load_dotenv()
-            if not os.environ.get("OPENAI_API_KEY"):
-                raise MissingAPIKeyError(
-                    "OPENAI_API_KEY is not set. Put OPENAI_API_KEY=... in .env (git-ignored) "
-                    "or export it. For an offline run use --answerer extractive."
+            base_url = self.base_url or (os.environ.get(self.base_url_env) if self.base_url_env else None)
+            if self.provider == "litellm" and not base_url:
+                raise MissingLiteLLMConfigError(
+                    f"{self.base_url_env or 'LiteLLM base URL'} is not set. Configure the LiteLLM base URL in .env."
+                )
+            if not os.environ.get(self.api_key_env):
+                if self.api_key_env == "OPENAI_API_KEY":
+                    raise MissingAPIKeyError(
+                        "OPENAI_API_KEY is not set. Put OPENAI_API_KEY=... in .env (git-ignored) "
+                        "or export it. For an offline run use --answerer extractive."
+                    )
+                raise MissingLiteLLMConfigError(
+                    f"{self.api_key_env} is not set. Put it in the git-ignored .env file on this device."
                 )
             from openai import OpenAI
 
-            self._client = OpenAI(max_retries=5)
+            client_kwargs = {"max_retries": 5, "api_key": os.environ[self.api_key_env]}
+            if base_url:
+                parsed = urlsplit(base_url)
+                if self.provider == "litellm" and not parsed.path.rstrip("/").endswith("/v1"):
+                    base_url = f"{base_url.rstrip('/')}/v1"
+                client_kwargs["base_url"] = base_url
+            self._client = OpenAI(**client_kwargs)
         return self._client
 
     def key(self, system: str, user: str, sample: int = 0) -> str:
         fields = {
-            "provider": PROVIDER,
+            "provider": self._client_scope,
             "model": self.model,
             "system": system,
             "user": user,
@@ -107,11 +150,16 @@ class OpenAILLM:
             "temperature": self.temperature,
             "reasoning_effort": self.reasoning_effort,
         }
+        if self.api_mode != "responses" or self.response_format is not None:
+            fields.update(api_mode=self.api_mode, response_format=self.response_format)
         if sample:  # only replicates get the field, so sample 0 keeps its pre-replicate key
             fields["sample"] = int(sample)
         return hashlib.sha256(json.dumps(fields, sort_keys=True).encode("utf-8")).hexdigest()
 
     _key = key  # backwards-compatible name
+
+    def describe_model(self) -> str:
+        return f"{self.provider}:{self.model}:{self.reasoning_effort or 'default'}"
 
     def is_cached(self, system: str, user: str, sample: int = 0) -> bool:
         return (self.cache_dir / f"{self.key(system, user, sample)}.json").exists()
@@ -123,33 +171,65 @@ class OpenAILLM:
             return LLMResult(rec["text"], True, rec["model"], rec.get("usage", {}))
 
         client = self._get_client()
-        kwargs = {
-            "model": self.model,
-            "instructions": system,
-            "input": user,
-            "max_output_tokens": self.max_output_tokens,
-            "store": False,  # do not keep the request on OpenAI's side
-        }
-        if self.reasoning_effort:
-            kwargs["reasoning"] = {"effort": self.reasoning_effort}
-        try:
-            resp = client.responses.create(**kwargs, **({"temperature": self.temperature} if self._send_temperature else {}))
-        except Exception as e:  # reasoning models reject sampling parameters
-            if type(e).__name__ == "BadRequestError" and "temperature" in str(e).lower() and self._send_temperature:
-                self._send_temperature = False
-                resp = client.responses.create(**kwargs)
-            else:
-                raise
+        if self.api_mode == "responses":
+            kwargs = {
+                "model": self.model,
+                "instructions": system,
+                "input": user,
+                "max_output_tokens": self.max_output_tokens,
+                "store": False,  # do not keep the request on OpenAI's side
+            }
+            if self.reasoning_effort and self.reasoning_effort != "none":
+                kwargs["reasoning"] = {"effort": self.reasoning_effort}
+            create = client.responses.create
+        else:
+            kwargs = {
+                "model": self.model,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                "max_tokens": self.max_output_tokens,
+            }
+            if self.reasoning_effort and self.reasoning_effort != "none":
+                kwargs["reasoning_effort"] = self.reasoning_effort
+            if self.model.lower().startswith("qwen"):
+                kwargs["extra_body"] = {"enable_thinking": self.reasoning_effort != "none"}
+                if self.reasoning_effort == "none":
+                    kwargs["extra_body"]["thinking_budget"] = 0
+            if self.response_format:
+                kwargs["response_format"] = self.response_format
+            create = client.chat.completions.create
+        if self._send_temperature and not self._send_temperature_checked:
+            try:
+                resp = create(**kwargs, temperature=self.temperature)
+                self._send_temperature_checked = True
+            except Exception as e:  # reasoning models may reject sampling parameters
+                if type(e).__name__ == "BadRequestError" and "temperature" in str(e).lower():
+                    self._send_temperature = False
+                    self._send_temperature_checked = True
+                    resp = create(**kwargs)
+                else:
+                    raise
+        else:
+            resp = create(**kwargs, **({"temperature": self.temperature} if self._send_temperature else {}))
 
-        usage = {"input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens}
-        reasoning_tokens = getattr(getattr(resp.usage, "output_tokens_details", None), "reasoning_tokens", None)
+        if self.api_mode == "responses":
+            usage = {"input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens}
+            reasoning_tokens = getattr(getattr(resp.usage, "output_tokens_details", None), "reasoning_tokens", None)
+            text = resp.output_text or ""
+            status = getattr(resp, "status", "completed")
+            reason = getattr(getattr(resp, "incomplete_details", None), "reason", None)
+        else:
+            choice = resp.choices[0]
+            message = choice.message
+            text = message.content or ""
+            status = "completed" if choice.finish_reason == "stop" else choice.finish_reason
+            reason = None
+            details = getattr(resp.usage, "completion_tokens_details", None)
+            usage = {"input_tokens": resp.usage.prompt_tokens, "output_tokens": resp.usage.completion_tokens}
+            reasoning_tokens = getattr(details, "reasoning_tokens", None)
         if reasoning_tokens is not None:
             usage["reasoning_tokens"] = reasoning_tokens
 
-        status = getattr(resp, "status", "completed")
-        text = resp.output_text or ""
         if status != "completed" or not text.strip():
-            reason = getattr(getattr(resp, "incomplete_details", None), "reason", None)
             raise IncompleteResponseError(
                 f"{self.model} returned no usable answer (status={status}, reason={reason}, usage={usage}). "
                 "Raise max_output_tokens or lower reasoning_effort in configs/rag.yaml, then re-run: "
@@ -161,6 +241,7 @@ class OpenAILLM:
             {
                 "text": text,
                 "model": self.model,
+                "provider": self.provider,
                 "response_model": getattr(resp, "model", None),  # the dated snapshot the alias resolved to
                 "usage": usage,
                 "status": status,
@@ -209,6 +290,36 @@ def _http_post_json(url: str, payload: dict | None, timeout: float, retries: int
                 f"cannot reach Ollama at {url} ({e}). Is Tailscale up on both machines, and is Ollama listening on "
                 "the Tailscale interface (OLLAMA_HOST=0.0.0.0 on the PC)?"
             ) from None
+
+
+class LiteLLMChatLLM(OpenAILLM):
+    """OpenAI-compatible LiteLLM gateway using cached chat-completion requests."""
+
+    paid = True
+
+    def __init__(
+        self,
+        model: str,
+        max_output_tokens: int = 4096,
+        temperature: float | None = 0.0,
+        reasoning_effort: str | None = None,
+        cache_dir: Path = CACHE / "llm",
+        client=None,
+        response_format: dict | None = None,
+    ):
+        super().__init__(
+            model=model,
+            max_output_tokens=max_output_tokens,
+            temperature=temperature,
+            reasoning_effort=reasoning_effort,
+            cache_dir=cache_dir,
+            client=client,
+            base_url_env="LITELLM_BASE_URL",
+            api_key_env="LITELLM_API_KEY",
+            provider="litellm",
+            api_mode="chat_completions",
+            response_format=response_format,
+        )
 
 
 class OllamaLLM:
@@ -292,7 +403,9 @@ class OllamaLLM:
         if self._digest is None:
             try:
                 tags = self._post(f"{self.host}/api/tags", None)
-                self._digest = next((m.get("digest") for m in tags.get("models", []) if m.get("name") == self.model), "")
+                self._digest = next(
+                    (m.get("digest") for m in tags.get("models", []) if m.get("name") == self.model), ""
+                )
             except LocalServerError:
                 self._digest = ""
         return self._digest or None
@@ -328,7 +441,12 @@ class OllamaLLM:
         resp = self._post(f"{self.host}/api/chat", payload)
 
         usage = {"input_tokens": resp.get("prompt_eval_count", 0), "output_tokens": resp.get("eval_count", 0)}
-        for k in ("total_duration", "load_duration", "prompt_eval_duration", "eval_duration"):  # ns; for the time report
+        for k in (
+            "total_duration",
+            "load_duration",
+            "prompt_eval_duration",
+            "eval_duration",
+        ):  # ns; for the time report
             if k in resp:
                 usage[k] = resp[k]
         text = ((resp.get("message") or {}).get("content") or "").strip()

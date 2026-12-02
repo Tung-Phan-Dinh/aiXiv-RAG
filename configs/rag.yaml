@@ -8,6 +8,13 @@ openai:
   reasoning_effort: low     # none|minimal|low|medium|high|xhigh|max; which values a model accepts differs. null = API default
   temperature: 0.0          # dropped automatically if the model rejects sampling parameters (reasoning models do)
 
+# LiteLLM gateway (chat completions). Credentials/base URL stay in local .env.
+litellm:
+  model: Luna 6 (Bedrock)
+  max_output_tokens: 3000
+  reasoning_effort: low
+  temperature: 0.0
+
 # Local model served by Ollama (`--answerer ollama`): on this Mac (localhost) or on a home PC over Tailscale.
 # RAGEBLATE_OLLAMA_HOST in .env overrides `host` (and keeps a PC's Tailscale name out of git).
 # Main model since 2026-11-25: gemma4:26b on the Mac (M4 Pro, 24 GB unified memory; ~16.4 GB loaded with an 8k
@@ -30,10 +37,11 @@ ollama:
 # gemma (Google) answers, qwen (Alibaba) grades. Temperature 0, thinking off, JSON-schema output, prompt version g1.
 # Load one model at a time: ablate (gemma) -> unload -> grade (qwen) -> unload.
 grader:
-  model: qwen3.5:9b
-  num_ctx: 8192             # grading prompts = the answer prompt + the answer (~3.2k tokens)
-  max_output_tokens: 256    # reason (<= 30 words) + label
-  think: false
+  backend: litellm
+  model: Qwen 3.8-Flash
+  max_output_tokens: 2048
+  temperature: 0.0
+  reasoning_effort: none
 
 # Non-LLM grounding checker (`aixiv-rag nli`), see src/rageblate/nli.py.
 nli:
