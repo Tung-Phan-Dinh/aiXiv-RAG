@@ -56,8 +56,22 @@ def load_embed_config() -> dict:
     return load_yaml(CONFIGS / "embed.yaml")
 
 
+# A gateway's exact model ids can name the organisation that hosts it, so they live in the git-ignored .env,
+# not in configs/rag.yaml: env var -> (section, key) it overrides.
+MODEL_ENV_OVERRIDES = {
+    "LITELLM_MODEL": ("litellm", "model"),
+    "LITELLM_GRADER_MODEL": ("grader", "model"),
+}
+
+
 def load_rag_config() -> dict:
-    return load_yaml(CONFIGS / "rag.yaml")
+    cfg = load_yaml(CONFIGS / "rag.yaml")
+    load_dotenv()
+    for env, (section, key) in MODEL_ENV_OVERRIDES.items():
+        value = os.environ.get(env, "").strip()
+        if value and section in cfg:
+            cfg[section][key] = value
+    return cfg
 
 
 def load_topics() -> dict[str, dict]:

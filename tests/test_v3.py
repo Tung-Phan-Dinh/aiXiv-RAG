@@ -278,6 +278,19 @@ def test_litellm_build_grader_uses_qwen_chat_schema(monkeypatch):
     assert llm.reasoning_effort == "none"
 
 
+def test_gateway_model_ids_can_come_from_env(monkeypatch):
+    """The exact gateway ids may name the hosting organisation, so .env overrides configs/rag.yaml."""
+    from rageblate import config
+
+    monkeypatch.setattr(config, "load_dotenv", lambda *a, **k: None)  # never read the real .env
+    yaml_cfg = config.load_yaml(config.CONFIGS / "rag.yaml")
+    monkeypatch.delenv("LITELLM_MODEL", raising=False)
+    monkeypatch.setenv("LITELLM_GRADER_MODEL", "Grader X (Hosted)")
+    cfg = config.load_rag_config()
+    assert cfg["grader"]["model"] == "Grader X (Hosted)"
+    assert cfg["litellm"]["model"] == yaml_cfg["litellm"]["model"]  # unset env var: config value kept
+
+
 def test_grade_parse_and_verdict_key():
     assert grade.parse('{"reason": "r", "support": "Partial"}', "support") == ("partial", "r")
     assert grade.parse('{"reason": "r", "support": "maybe"}', "support")[0] == "unparsed"

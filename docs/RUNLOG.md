@@ -11,6 +11,9 @@ embedder, so a row here can always be checked against the run itself.
 
 Times are UTC (as in `run.json`). AEDT = UTC+11.
 
+**Commit ids.** History was rewritten on 2026-12-03 (`docs/COMMIT_MAP.md`). The ids below, like those in every
+`run.json` made before that date, are the **old** ones; `docs/COMMIT_MAP.md` gives the current id for each.
+
 ---
 
 ## Changes that affect results
@@ -24,6 +27,8 @@ Times are UTC (as in `run.json`). AEDT = UTC+11.
 | 2026-11-15 | `01d60df` | `run.json` records `git_dirty`; report header prints the abstention rule and any uncommitted files | None on numbers; traceability only | from the next run on |
 | 2026-11-25 | `89b36d3` | **Main local model `qwen3:14b` → `gemma4:26b`**, served on the Mac (localhost, MLX runner, `nvfp4`, digest `48eb98ec…`) instead of the PC | A new model is a new experiment: its runs are compared with earlier ones only through `compare-runs`. Chosen because it is the only local model that wrote the sentinel on line 1 under both prompts, with no malformed citations in its smoke run | `local-q*` (qwen) / `local-g4-*` (gemma) |
 | 2026-11-26 | `eval-v3` branch | **Question bank v3** (`configs/questions_v3.yaml`, 300 q; v2 q01-q72 verbatim), new snapshot kinds (closed book, leave-year-out, evidence removal, stance prevalence), local grader `qwen3.5:9b` (prompt g1), MiniCheck NLI, `ollama.sample_temperature: 0.7` for replicates (sample 0 stays greedy) | v2 runs and reports unchanged (a regenerated `local-q35-v1-r2` report is byte-identical). Replicate keys now carry their temperature; no earlier local run had replicates | — / `g4-v3-*` |
+| 2026-12-02 | `3797ee4` (now `2ba2ef7`) | **LiteLLM gateway** answerer (`--answerer litellm`, generator Luna 6) and **default grader `qwen3.5:9b` (Ollama) → Qwen 3.8-Flash on the gateway** (`grader.backend: litellm`) | A different grader is a different measurement: grades keyed by the grader model, never pool them across graders. Gateway calls are API calls (`paid`) | no graded run yet |
+| 2026-12-03 | history rewrite | Employer identity removed from all commits; env vars `LITELLM_API_KEY`/`_BASE_URL`; gateway model ids may come from `.env` (`LITELLM_MODEL`, `LITELLM_GRADER_MODEL`) | None: 25 non-result lines changed; commit ids changed (`docs/COMMIT_MAP.md`) | — |
 
 **Note A.** `run.json` before 2026-11-15 records only `HEAD`, not uncommitted changes. `local-q35-v1` ran at `905bc72` plus the
 uncommitted test-isolation fix; `local-q35-v2` and `local-q3-14b-v1` also had the uncommitted retry code. Neither change

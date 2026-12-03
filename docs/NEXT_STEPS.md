@@ -53,7 +53,13 @@ This device's LiteLLM server serves Luna 6 (Bedrock) and Qwen 3.8-Flash via chat
 ```dotenv
 LITELLM_API_KEY=<key from the secure store>
 LITELLM_BASE_URL=<HTTPS base URL from the LiteLLM dashboard>
+LITELLM_MODEL=<exact generator id as the gateway lists it>          # optional; default: configs/rag.yaml litellm.model
+LITELLM_GRADER_MODEL=<exact grader id as the gateway lists it>      # optional; default: configs/rag.yaml grader.model
 ```
+
+Keep anything that names the organisation hosting the gateway (model ids, URLs, work email) out of the repo: it is public.
+On a work machine, set this clone's git identity to the personal one before committing
+(`git config user.email andrephan.work@gmail.com`).
 
 Use the API-backed answerer and grader from the project root; check the plan before launching the long run:
 

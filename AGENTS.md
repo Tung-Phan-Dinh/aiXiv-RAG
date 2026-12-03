@@ -20,8 +20,28 @@ internship on how RAG responses change with the underlying corpus, so **experime
    must not import FAISS. Do not "fix" this with `KMP_DUPLICATE_LIB_OK`.
 6. Topic rules live only in `configs/topics.yaml` and are hashed into snapshots. No ad-hoc topic filtering in code.
 7. Runs are never overwritten (`runs/<run_id>`); pick a new `--run-id`.
-8. Never commit `data/`, `runs/` or `.env`. Never print or log `OPENAI_API_KEY`.
+8. Never commit `data/`, `runs/` or `.env`. Never print or log `OPENAI_API_KEY` or `LITELLM_API_KEY`.
 9. Do not add LangChain / LlamaIndex or other RAG frameworks.
+10. Never put the owner's employer's identity in the repo (see *Public repo, work computer* below).
+
+## Public repo, work computer
+
+The repo is public, and the owner also works on it from a work computer to reach an employer-hosted LLM gateway.
+Nothing in git may identify the employer. History was rewritten on 2026-12-03 to remove it (`docs/COMMIT_MAP.md`); do not
+put it back.
+
+- **Never write, anywhere that git sees** (code, comments, configs, docs, tests and fixtures, commit messages, branch
+  names, author or committer fields), the employer's name or abbreviation, a work email address, the gateway's URL or
+  hostname, internal model ids or deployment names, or internal team/project names. Say "the LiteLLM gateway" instead.
+- Everything employer-specific goes in the git-ignored `.env`: `LITELLM_API_KEY`, `LITELLM_BASE_URL`, `LITELLM_MODEL`,
+  `LITELLM_GRADER_MODEL` (exact gateway ids override `configs/rag.yaml`), and `PRIVATE_TERMS` (the words to block).
+- Before the first commit on any machine, check `git config user.email` in this clone is the owner's personal address
+  (`andrephan.work@gmail.com`). On the work computer set it per repo, never rely on the global (work) identity.
+- Install the guard once per clone: `scripts/install_hooks.sh`. It refuses a commit whose staged lines, message or
+  identity contain a `PRIVATE_TERMS` word. It cannot see words you did not list, so this rule still applies.
+- Run outputs (`runs/`, `data/cache/`) may record gateway model ids; they are git-ignored, so never commit or publish them.
+- If something slips into a commit: stop, do not push, amend or rewrite locally. If it was already pushed, tell the owner;
+  removing it means another history rewrite and force-push, which is the owner's call.
 
 ## Environment
 

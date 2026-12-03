@@ -8,7 +8,8 @@ openai:
   reasoning_effort: low     # none|minimal|low|medium|high|xhigh|max; which values a model accepts differs. null = API default
   temperature: 0.0          # dropped automatically if the model rejects sampling parameters (reasoning models do)
 
-# LiteLLM gateway (chat completions). Credentials/base URL stay in local .env.
+# LiteLLM gateway (chat completions). Credentials/base URL stay in local .env, and so does the gateway's exact
+# model id if it differs from the name below: LITELLM_MODEL / LITELLM_GRADER_MODEL in .env override these.
 litellm:
   model: Luna 6 (Bedrock)
   max_output_tokens: 3000
@@ -33,12 +34,13 @@ ollama:
   think: false              # gemma4 and qwen3 can think (slow, eats max_output_tokens); null for models without a thinking mode
   seed: 0
 
-# Local LLM judge (`aixiv-rag grade`). A different family from the generator on purpose (self-preference bias):
-# gemma (Google) answers, qwen (Alibaba) grades. Temperature 0, thinking off, JSON-schema output, prompt version g1.
-# Load one model at a time: ablate (gemma) -> unload -> grade (qwen) -> unload.
+# LLM judge (`aixiv-rag grade`). A different family from the generator on purpose (self-preference bias):
+# the generator (gemma or Luna) answers, qwen grades. Temperature 0, thinking off, JSON-schema output, prompt version g1.
+# backend: litellm (since 2026-12-02) = Qwen 3.8-Flash on the gateway; backend: ollama = qwen3.5:9b on this Mac
+# (then load one model at a time: ablate (gemma) -> unload -> grade (qwen) -> unload).
 grader:
   backend: litellm
-  model: Qwen 3.8-Flash
+  model: Qwen 3.8-Flash     # exact gateway id: LITELLM_GRADER_MODEL in .env
   max_output_tokens: 2048
   temperature: 0.0
   reasoning_effort: none
