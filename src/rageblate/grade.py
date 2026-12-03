@@ -285,22 +285,54 @@ def grade_items(
     return items
 
 
-def run_grading(llm_for: dict, items: list[dict], plan_only: bool = False, workers: int = 1) -> pd.DataFrame | None:
-    """`llm_for` = {kind: OllamaLLM} (one schema per kind). Returns the grades table, or None for --plan-only."""
-    total_new = 0
+CONFIRM_ABOVE = 60  # as in ablate: more uncached *paid* grader calls than this need --yes
+
+
+def model_family(name: str) -> str:
+    """Leading letters of a model name, lower-cased: 'qwen3.5:9b' and 'Qwen 3.8-Flash' -> 'qwen', 'gemma4:26b' ->
+    'gemma'. Two models of one family judge each other leniently (self-preference), so they must not grade each other."""
+    m = re.match(r"[a-z]+", name.strip().lower())
+    return m.group(0) if m else name.strip().lower()
+
+
+def generator_model(meta: dict) -> str | None:
+    """The answer model of a run from run.json `answerer` ('<provider>:<model>:<effort>:<prompt>'), else None."""
+    parts = str(meta.get("answerer") or "").split(":")
+    return parts[1] if len(parts) > 2 and parts[0] in {"openai", "litellm", "ollama"} else None
+
+
+def run_grading(
+    llm_for: dict,
+    items: list[dict],
+    plan_only: bool = False,
+    workers: int | None = None,
+    yes: bool = False,
+    confirm_above: int = CONFIRM_ABOVE,
+) -> pd.DataFrame | None:
+    """`llm_for` = {kind: grader LLM} (one schema per kind). Returns the grades table, or None for --plan-only.
+
+    Every kind is planned first and the total is shown, so a paid grader (the LiteLLM gateway) never starts
+    thousands of calls unannounced: more than `confirm_above` uncached paid calls need `yes`."""
+    plans = {}
     for kind, llm in llm_for.items():
         sub = [it for it in items if it["kind"] == kind]
         if not sub:
             continue
-        plan = build_plan(_Prompter(llm), (((kind, it["user"]), None, 0) for it in sub))
+        plans[kind] = plan = build_plan(_Prompter(llm), (((kind, it["user"]), None, 0) for it in sub))
         print(f"[{kind}] " + plan.describe(llm.model))
-        total_new += plan.n_new
-        if not plan_only and plan.jobs:
-            t0 = time.time()
-            execute(llm, plan.jobs, workers)
-            print(f"[{kind}] {plan.n_new} calls in {time.time() - t0:,.0f} s", flush=True)
+    total_new = sum(p.n_new for p in plans.values())
+    paid = any(getattr(llm_for[k], "paid", False) and p.n_new for k, p in plans.items())
+    print(f"grading: {total_new} new calls ({'paid API' if paid else 'local, free'})", flush=True)
     if plan_only:
         return None
+    if paid and total_new > confirm_above and not yes:
+        raise SystemExit(f"{total_new} paid grader calls. Re-run with --yes to proceed (or --plan-only to just look).")
+    for kind, plan in plans.items():
+        if plan.jobs:
+            llm = llm_for[kind]
+            t0 = time.time()
+            execute(llm, plan.jobs, workers or (4 if getattr(llm, "paid", False) else 1))
+            print(f"[{kind}] {plan.n_new} calls in {time.time() - t0:,.0f} s", flush=True)
     rows = []
     for it in items:
         llm = llm_for[it["kind"]]
@@ -331,13 +363,19 @@ def run_questions(run_dir: Path) -> dict[str, dict]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Local LLM judge: support / correctness / stance for one run.")
+    parser = argparse.ArgumentParser(description="LLM judge: support / correctness / stance for one run.")
     parser.add_argument("--run", required=True)
     parser.add_argument("--task", choices=TASKS, required=True)
     parser.add_argument("--snapshots", nargs="*")
     parser.add_argument("--model", help="grader model (default: configs/rag.yaml grader.model)")
-    parser.add_argument("--workers", type=int, default=1)
-    parser.add_argument("--plan-only", action="store_true")
+    parser.add_argument("--workers", type=int, help="concurrent calls (default: 4 for the gateway, 1 for local Ollama)")
+    parser.add_argument("--plan-only", action="store_true", help="print the call count, then stop")
+    parser.add_argument(
+        "--yes", action="store_true", help=f"confirm more than {CONFIRM_ABOVE} uncached paid (gateway) calls"
+    )
+    parser.add_argument(
+        "--allow-same-family", action="store_true", help="let a grader of the generator's model family grade (biased)"
+    )
     args = parser.parse_args(argv)
 
     run_dir = Path(args.run) if Path(args.run).is_dir() else RUNS / args.run
@@ -355,12 +393,17 @@ def main(argv: list[str] | None = None) -> None:
     )
     kinds = sorted({it["kind"] for it in items})
     llm_for = {k: build_grader_llm(rag, k, args.model) for k in kinds}
-    gen_model = str(meta.get("answerer", "")).split(":")[1:2]
-    if llm_for and gen_model and any(gen_model[0] == llm.model for llm in llm_for.values()):
-        print(f"WARNING: the grader is the generator ({gen_model[0]}): self-preference bias. Use another --model.")
+    gen = generator_model(meta)
+    same = [llm.model for llm in llm_for.values() if gen and model_family(llm.model) == model_family(gen)]
+    if same:
+        msg = (f"the grader ({same[0]}) is in the generator's family ({gen}): self-preference bias. "
+               "Use another --model (AGENTS.md: the grader must not be the generator's family).")
+        if not args.allow_same_family:
+            raise SystemExit(f"error: {msg}  Override with --allow-same-family.")
+        print(f"WARNING: {msg}")
     print(f"{len(items)} items to grade for task {args.task!r} in {run_dir.name}")
     try:
-        out = run_grading(llm_for, items, args.plan_only, args.workers)
+        out = run_grading(llm_for, items, args.plan_only, args.workers, yes=args.yes)
     except (IncompleteResponseError, LocalServerError, MissingLiteLLMConfigError) as e:
         raise SystemExit(f"error: {e}  (finished calls are cached; re-run to continue)") from None
     finally:

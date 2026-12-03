@@ -252,6 +252,7 @@ def build_answerer(
             max_output_tokens=c["max_output_tokens"],
             temperature=c.get("temperature"),
             reasoning_effort=effort if effort is not None else c.get("reasoning_effort"),
+            sample_temperature=c.get("sample_temperature"),
         )
         return OpenAIAnswerer(llm, prompt_version)
     c = rag_cfg["openai"]

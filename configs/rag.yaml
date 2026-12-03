@@ -14,7 +14,8 @@ litellm:
   model: Luna 6 (Bedrock)
   max_output_tokens: 3000
   reasoning_effort: low
-  temperature: 0.0
+  temperature: 0.0          # dropped automatically if the model rejects sampling parameters
+  sample_temperature: 0.7   # replicate draws (sample >= 1) for semantic entropy / noise floor; sample 0 stays at 0
 
 # Local model served by Ollama (`--answerer ollama`): on this Mac (localhost) or on a home PC over Tailscale.
 # RAGEBLATE_OLLAMA_HOST in .env overrides `host` (and keeps a PC's Tailscale name out of git).

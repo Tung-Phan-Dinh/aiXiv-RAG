@@ -88,10 +88,14 @@ class OpenAILLM:
         api_mode: str = "responses",
         response_format: dict | None = None,
         base_url_env: str | None = None,
+        sample_temperature: float | None = None,
     ):
         if api_mode not in {"responses", "chat_completions"}:
             raise ValueError(f"unsupported OpenAI API mode: {api_mode}")
         self.model, self.max_output_tokens, self.temperature = model, max_output_tokens, temperature
+        # Replicates (sample >= 1) are drawn at sample_temperature when it is set, so they can differ (semantic
+        # entropy, noise floor); sample 0 keeps `temperature`. None = replicates use `temperature` too (old behaviour).
+        self.sample_temperature = sample_temperature
         self.reasoning_effort = reasoning_effort
         self.base_url, self.base_url_env, self.api_key_env, self.provider = (
             base_url,
@@ -109,8 +113,12 @@ class OpenAILLM:
             self._client_scope = f"{self.provider}:{url.rstrip('/')}" if url else self.provider
         self.cache_dir = Path(cache_dir)
         self._client = client
-        self._send_temperature = temperature is not None
+        self._send_temperature = True  # becomes False if the model rejects sampling parameters (reasoning models)
         self._send_temperature_checked = False
+
+    def temperature_for(self, sample: int) -> float | None:
+        """The temperature requested for this draw: `temperature` for sample 0, `sample_temperature` (if set) after."""
+        return self.sample_temperature if (sample and self.sample_temperature is not None) else self.temperature
 
     def _get_client(self):
         if self._client is None:
@@ -147,7 +155,8 @@ class OpenAILLM:
             "system": system,
             "user": user,
             "max_output_tokens": self.max_output_tokens,
-            "temperature": self.temperature,
+            # unchanged for sample 0, and for every draw when sample_temperature is None, so old cache keys stay valid
+            "temperature": self.temperature_for(sample),
             "reasoning_effort": self.reasoning_effort,
         }
         if self.api_mode != "responses" or self.response_format is not None:
@@ -197,19 +206,24 @@ class OpenAILLM:
             if self.response_format:
                 kwargs["response_format"] = self.response_format
             create = client.chat.completions.create
-        if self._send_temperature and not self._send_temperature_checked:
+        temperature = self.temperature_for(sample)
+        sent = temperature is not None and self._send_temperature
+        t0 = time.perf_counter()
+        if sent and not self._send_temperature_checked:
             try:
-                resp = create(**kwargs, temperature=self.temperature)
+                resp = create(**kwargs, temperature=temperature)
                 self._send_temperature_checked = True
             except Exception as e:  # reasoning models may reject sampling parameters
                 if type(e).__name__ == "BadRequestError" and "temperature" in str(e).lower():
                     self._send_temperature = False
                     self._send_temperature_checked = True
+                    sent = False  # draws then vary by the model's own sampling, not by our temperature
                     resp = create(**kwargs)
                 else:
                     raise
         else:
-            resp = create(**kwargs, **({"temperature": self.temperature} if self._send_temperature else {}))
+            resp = create(**kwargs, **({"temperature": temperature} if sent else {}))
+        elapsed_ns = int((time.perf_counter() - t0) * 1e9)
 
         if self.api_mode == "responses":
             usage = {"input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens}
@@ -228,6 +242,8 @@ class OpenAILLM:
             reasoning_tokens = getattr(details, "reasoning_tokens", None)
         if reasoning_tokens is not None:
             usage["reasoning_tokens"] = reasoning_tokens
+        # wall-clock seconds of the request, in ns under Ollama's key so the time report (section 15) reads both alike
+        usage["total_duration"] = elapsed_ns
 
         if status != "completed" or not text.strip():
             raise IncompleteResponseError(
@@ -245,7 +261,8 @@ class OpenAILLM:
                 "response_model": getattr(resp, "model", None),  # the dated snapshot the alias resolved to
                 "usage": usage,
                 "status": status,
-                "temperature_sent": self._send_temperature,
+                "temperature_sent": sent,
+                "temperature": temperature if sent else None,
                 "reasoning_effort": self.reasoning_effort,
                 "sample": int(sample),
             },
@@ -306,6 +323,7 @@ class LiteLLMChatLLM(OpenAILLM):
         cache_dir: Path = CACHE / "llm",
         client=None,
         response_format: dict | None = None,
+        sample_temperature: float | None = None,
     ):
         super().__init__(
             model=model,
@@ -319,6 +337,7 @@ class LiteLLMChatLLM(OpenAILLM):
             provider="litellm",
             api_mode="chat_completions",
             response_format=response_format,
+            sample_temperature=sample_temperature,
         )
 
 

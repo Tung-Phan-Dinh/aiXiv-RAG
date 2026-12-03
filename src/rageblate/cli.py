@@ -10,11 +10,12 @@
     aixiv-rag audit-questions  check that questions retrieve what they should (no API cost)
     aixiv-rag ablate      run questions x snapshots
     aixiv-rag judge       LLM-judge support and abstention justification for a run (OpenAI; v0)
-    aixiv-rag grade       local judge (Ollama): support / correctness / stance, JSON-schema, cached
+    aixiv-rag grade       LLM judge (gateway or Ollama): support / correctness / stance, JSON-schema, cached
     aixiv-rag nli         MiniCheck claim grounding, semantic entropy, claim stability (no LLM)
     aixiv-rag calibrate   blind labelling sheets and judge-vs-human agreement
     aixiv-rag compare-runs  does the effect survive a different prompt/model/embedder?
     aixiv-rag report      metrics + figures for a run
+    aixiv-rag phase-g     the v3 experiment in stages (plan / smoke / gen / grade / nli / report), any OS
 """
 
 from __future__ import annotations
@@ -63,6 +64,7 @@ def _dispatch():
         "calibrate": lazy("calibrate"),
         "compare-runs": compare.main,
         "report": report.main,
+        "phase-g": lazy("phase_g"),
     }
 
 

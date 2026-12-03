@@ -114,6 +114,7 @@ def test_llm_caches_responses_on_disk(tmp_path):
     assert call["model"] == "m" and call["instructions"] == "sys" and call["input"] == "user"
     assert call["max_output_tokens"] == 123 and call["temperature"] == 0.0 and call["store"] is False
     assert "reasoning" not in call  # no effort configured -> API default
+    assert a.usage.pop("total_duration") >= 0  # wall-clock ns of the request
     assert a.usage == {"input_tokens": 1, "output_tokens": 2, "reasoning_tokens": 7}
 
 
@@ -201,7 +202,12 @@ def test_litellm_chat_completions_cache_and_usage(tmp_path, monkeypatch):
 
     assert first.text == second.text == "answer text"
     assert (first.cached, second.cached) == (False, True)
-    assert first.usage == {"input_tokens": 12, "output_tokens": 7, "reasoning_tokens": 2}
+    assert {k: first.usage[k] for k in ("input_tokens", "output_tokens", "reasoning_tokens")} == {
+        "input_tokens": 12,
+        "output_tokens": 7,
+        "reasoning_tokens": 2,
+    }
+    assert first.usage["total_duration"] >= 0  # wall-clock ns, read by the report's time section
     assert len(client.calls) == 1
     assert client.calls[0]["messages"] == [{"role": "system", "content": "system"}, {"role": "user", "content": "user"}]
     assert client.calls[0]["max_tokens"] == 4096 and client.calls[0]["temperature"] == 0.0
@@ -242,6 +248,46 @@ def test_litellm_rejects_truncated_chat_completions(tmp_path, monkeypatch):
     with pytest.raises(IncompleteResponseError):
         llm.complete("s", "u")
     assert not list(tmp_path.glob("*.json"))
+
+
+def test_litellm_replicates_are_drawn_hot_and_sample_0_keeps_its_key(tmp_path, monkeypatch):
+    """Semantic entropy needs draws that can differ: replicates use sample_temperature, the primary draw stays at 0."""
+    from rageblate.llm import LiteLLMChatLLM
+
+    monkeypatch.setenv("LITELLM_BASE_URL", "https://litellm.example")
+    client = _ChatClient()
+    hot = LiteLLMChatLLM("m", cache_dir=tmp_path, client=client, sample_temperature=0.7)
+    plain = LiteLLMChatLLM("m", cache_dir=tmp_path, client=_ChatClient())
+
+    assert hot.key("s", "u", 0) == plain.key("s", "u", 0)  # existing primary-draw cache stays valid
+    assert hot.key("s", "u", 1) != plain.key("s", "u", 1)  # a hot replicate never reuses a greedy one
+    assert (hot.temperature_for(0), hot.temperature_for(3), plain.temperature_for(3)) == (0.0, 0.7, 0.0)
+
+    hot.complete("s", "u", 0)
+    hot.complete("s", "u", 1)
+    assert [c["temperature"] for c in client.calls] == [0.0, 0.7]
+
+
+def test_rejected_temperature_is_dropped_for_hot_draws_too(tmp_path, monkeypatch):
+    from rageblate.llm import LiteLLMChatLLM
+
+    class BadRequestError(Exception):
+        pass
+
+    class Picky(_ChatClient):
+        def create(self, **kwargs):
+            if "temperature" in kwargs:
+                raise BadRequestError("Unsupported parameter: temperature")
+            return super().create(**kwargs)
+
+    monkeypatch.setenv("LITELLM_BASE_URL", "https://litellm.example")
+    client = Picky()
+    llm = LiteLLMChatLLM("m", cache_dir=tmp_path, client=client, sample_temperature=0.7)
+    llm.complete("s", "u", 1)
+    llm.complete("s", "u", 2)
+    assert all("temperature" not in c for c in client.calls)
+    records = [json.loads(p.read_text()) for p in tmp_path.glob("*.json")]
+    assert {r["temperature_sent"] for r in records} == {False}
 
 
 def test_litellm_qwen_no_thinking_sets_budget_controls(tmp_path, monkeypatch):

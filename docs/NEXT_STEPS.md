@@ -1,81 +1,99 @@
-# Next steps for eval v3 (as of 2026-11-27)
+# Next steps for eval v3 (as of 2026-12-03)
 
-Phases A–E are done and committed on `eval-v3`: gap analysis, benchmark research, question sources, question bank v3 (300 questions, 150 core), metrics, judge, NLI, calibration code, stats and report sections 6–15. 133 tests pass. The extractive smoke run (`smoke-v3-extractive`) passes every sanity check. What is left is below, in order.
+Phases A–E are done on `eval-v3`: gap analysis, benchmark research, question bank v3 (300 questions, 150 core), metrics,
+judge, NLI, calibration, stats and report sections 6–15. 145 tests pass; the extractive smoke run
+(`smoke-v3-extractive`) passes every sanity check. **Decision 2026-12-03:** the local gemma run is paused; Phase G runs on
+the LiteLLM gateway (Luna 6 generates, Qwen 3.8-Flash grades: different families), from the work computer (VPN).
 
-## 1. Generator run (Phase G, stage 1): owner launches
+Every stage is `aixiv-rag phase-g <stage> <run_id>` (any OS; `src/rageblate/phase_g.py` defines the grid once).
 
-Before starting: quit Chrome and any VM (swap stalls gemma calls at 70–140 s instead of ~10 s), keep the laptop plugged in. The script keeps it awake with `caffeinate` and unloads gemma at the end.
+## 0. Work computer, once
+
+1. Fresh clone (history was rewritten on 2026-12-03; an old clone would push the removed history back), `git checkout eval-v3`.
+2. `git config user.email andrephan.work@gmail.com` **in this clone** (not `--global`).
+3. `.env` (git-ignored):
+
+   ```dotenv
+   LITELLM_API_KEY=<key from the secure store>
+   LITELLM_BASE_URL=<HTTPS base URL from the LiteLLM dashboard>
+   LITELLM_MODEL=<exact generator id as the gateway lists it>       # if it differs from configs/rag.yaml
+   LITELLM_GRADER_MODEL=<exact grader id as the gateway lists it>   # if it differs from configs/rag.yaml
+   PRIVATE_TERMS=<employer words, comma-separated>
+   ```
+
+4. `sh scripts/install_hooks.sh` (Git Bash on Windows), `uv sync`, `uv run pytest -q`.
+5. `data/` is not in git: copy `data/corpus.parquet` and `data/embeddings/bge-small/` from the Mac (or re-run ingest + embed),
+   then `uv run aixiv-rag check` prints OK. Copying `data/cache/llm` is optional (only local-model answers live there).
+
+Nothing employer-specific goes in the repo (AGENTS.md, *Public repo, work computer*); the hook blocks `PRIVATE_TERMS` words.
+
+## 1. Gateway smoke test (~5 min, a handful of calls)
 
 ```bash
-scripts/run_phase_g.sh plan x core                       # exact call count, no model calls
-GRID=lean scripts/run_phase_g.sh gen g4-v3-core core     # ~2,750 calls, ~7.7 h (recommended overnight)
-scripts/run_phase_g.sh gen g4-v3-core core               # full grid: ~4,100 calls, ~11 h
+uv run aixiv-rag ask "What drives ENSO variability?" --answerer litellm --snapshot full --snapshot remove_enso
+uv run aixiv-rag ablate --answerer litellm --questions questions_v3 --priority core --limit-questions 3 \
+    --snapshots full closed_book remove_enso --repeats 2 --repeat-snapshots full --run-id luna-smoke
+uv run aixiv-rag report --run luna-smoke
 ```
 
-Counts are from the 2026-11-26 dry run; the gold-id update (`5415e37`) may shift them slightly, so re-run `plan` first. An interrupted run loses nothing: re-run with a new run id and finished calls come from the cache. Add the run to `docs/RUNLOG.md`.
+Check by eye: the sentinel `INSUFFICIENT_EVIDENCE` on line 1 when it abstains, citations as `[id]` from the listed
+context, abstention on ENSO questions under `remove_enso`, the replicate draw differing from sample 0 (hot draws work),
+and no `IncompleteResponseError` (else raise `litellm.max_output_tokens` or lower `reasoning_effort`).
 
-## 2. Grade, NLI, report (Phase G, stages 2–4): no input needed
+## 2. Generator run (Phase G, stage 1)
 
 ```bash
-scripts/run_phase_g.sh grade  g4-v3-core   # qwen3.5:9b: support, correctness, stance
-scripts/run_phase_g.sh nli    g4-v3-core   # MiniCheck: claims, entropy, stability, leakage
-scripts/run_phase_g.sh report g4-v3-core
+uv run aixiv-rag phase-g plan x --grid lean                  # 2,792 calls, ~10M input + ~1.7M output tokens (dry run 2026-12-03)
+uv run aixiv-rag phase-g plan x                              # full grid: 4,139 calls, ~12M + ~2.5M tokens
+uv run aixiv-rag phase-g gen luna-v3-core --grid lean --yes  # the real run
 ```
 
-Check: `unparsed` share in `grades_*.parquet` is ~0; every sanity check in the report is PASS.
+Check the call count against the gateway's usage rules before `--yes`. Calls run 4 at a time; an interrupted run loses
+nothing (re-run with a new run id, finished calls come from the cache). Add the run to `docs/RUNLOG.md`.
 
-## 3. Hand labelling: owner
-
-| File | What | Why |
-|---|---|---|
-| `data/qbank/validation_questions.csv` | 50 core questions | question validity (`docs/VALIDATION_PROTOCOL.md` part A); clears the `needs_review` tag |
-| `data/qbank/stance_validation_sheet.csv` | 100 abstracts, blind | validates the qwen stance labels; minority looks over-labelled (e.g. eq_prediction 99 minority vs 16 mainstream) |
-| `runs/<id>/calibration/sheet_*_A.csv`, then `_B.csv` a day later | judge calibration (after step 2) | judge numbers stay "unvalidated" until scored |
+## 3. Grade, NLI, report (stages 2–4)
 
 ```bash
-uv run aixiv-rag calibrate sheet --run g4-v3-core --task support --n 150 --double 30
-uv run aixiv-rag calibrate sheet --run g4-v3-core --task correctness --n 80 --double 20
+uv run aixiv-rag grade --run luna-v3-core --task support --plan-only   # each task plans its calls first
+uv run aixiv-rag phase-g grade  luna-v3-core --yes   # Qwen 3.8 on the gateway: support, correctness, stance
+uv run aixiv-rag phase-g nli    luna-v3-core         # MiniCheck (local, torch; downloads from Hugging Face once)
+uv run aixiv-rag phase-g report luna-v3-core
+```
+
+Check: `unparsed` share in `grades_*.parquet` is ~0; every sanity check in the report is PASS. `grade` refuses a grader of
+the generator's family and more than 60 uncached gateway calls without `--yes`.
+
+## 4. Validation, as reading comprehension (owner, no geoscience needed)
+
+The grader questions are text comparisons: "is this claim stated in these abstracts?", "does this answer say what the
+reference answer says?". Label blind, in short sessions:
+
+```bash
+uv run aixiv-rag calibrate sheet --run luna-v3-core --task support --n 80 --double 20
+uv run aixiv-rag calibrate sheet --run luna-v3-core --task correctness --n 40 --double 10
 # after labelling:
-uv run aixiv-rag calibrate score --run g4-v3-core --task support
-uv run aixiv-rag calibrate score --run g4-v3-core --task correctness
+uv run aixiv-rag calibrate score --run luna-v3-core --task support
+uv run aixiv-rag calibrate score --run luna-v3-core --task correctness
 ```
 
-Then fill the results table in `docs/CALIBRATION.md` (Phase F). If the stance labels fail validation, fix the prompt in `scripts/label_with_qwen.py`, regenerate `configs/stance/labels.csv` and the stance snapshots, never hand-edit.
+Question validity (`data/qbank/validation_questions.csv`, 50 questions): check only "is the reference answer stated in
+its gold abstracts?". Fill the results in `docs/CALIBRATION.md`.
 
-## 4. Summary (Phase H)
+## 5. Stance labels (needs domain knowledge)
 
-Write `docs/research/SUMMARY.md` from the report and calibration: findings per arm (closed book, time slices, evidence deletion, stance prevalence), what is validated and what is not, limits.
+a. Relabel the 817 candidate abstracts with a second model family on the gateway, report model-model agreement, and
+   present stance results as "model-labelled, not expert-validated". Rebuild or drop `eq_prediction` (99 minority vs 16
+   mainstream). Regenerate with `scripts/label_with_qwen.py`, never hand-edit.
+b. If a domain expert is available, 30 abstracts from `data/qbank/stance_validation_sheet.csv`.
 
-## 5. LiteLLM gateway as generator and grader (wired on eval-v3)
+## 6. Summary (Phase H)
 
-This device's LiteLLM server serves Luna 6 (Bedrock) and Qwen 3.8-Flash via chat completions. The project uses Luna 6 as the generator and Qwen 3.8 as the grader so the two stages use different model families. The gateway is VPN-only. Keep both credentials local in `.env` (git-ignored), never in the repo or run logs:
-
-```dotenv
-LITELLM_API_KEY=<key from the secure store>
-LITELLM_BASE_URL=<HTTPS base URL from the LiteLLM dashboard>
-LITELLM_MODEL=<exact generator id as the gateway lists it>          # optional; default: configs/rag.yaml litellm.model
-LITELLM_GRADER_MODEL=<exact grader id as the gateway lists it>      # optional; default: configs/rag.yaml grader.model
-```
-
-Keep anything that names the organisation hosting the gateway (model ids, URLs, work email) out of the repo: it is public.
-On a work machine, set this clone's git identity to the personal one before committing
-(`git config user.email andrephan.work@gmail.com`).
-
-Use the API-backed answerer and grader from the project root; check the plan before launching the long run:
-
-```powershell
-uv run aixiv-rag ablate --answerer litellm --questions questions_v3 --priority core --run-id luna-v3-core --plan-only
-uv run aixiv-rag ablate --answerer litellm --questions questions_v3 --priority core --run-id luna-v3-core --yes
-uv run aixiv-rag grade --run luna-v3-core --task support
-uv run aixiv-rag grade --run luna-v3-core --task correctness
-uv run aixiv-rag grade --run luna-v3-core --task stance
-uv run aixiv-rag nli --run luna-v3-core
-uv run aixiv-rag report --run luna-v3-core
-```
-
-The first command sends no model requests. Review the uncached call count and confirm the gateway's usage rules before using `--yes`; these are real API calls. Every model has separate cache keys and run metadata. Use a different run id for Qwen as a generator. The Bash helper `scripts/run_phase_g.sh` is for the original macOS/Ollama runbook; on Windows, invoke the stages directly as above. Never run two generators into the same `runs/<run_id>`.
+`docs/research/SUMMARY.md`: findings per arm (closed book, time slices, evidence deletion, stance prevalence), what is
+validated by a human, by models only, or not at all; limits.
 
 ## Housekeeping
 
 - `eval-v3` is not merged into `main`.
+- The Mac/Ollama path still works: `scripts/run_phase_g.sh <stage> <id>` (gemma generator); to grade locally, set
+  `grader: {backend: ollama, model: qwen3.5:9b, num_ctx: 8192, max_output_tokens: 256, think: false}` in `configs/rag.yaml`.
 - Do not commit `.DS_Store`, `configs/.DS_Store` or `.claude/`.

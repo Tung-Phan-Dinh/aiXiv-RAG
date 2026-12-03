@@ -359,6 +359,68 @@ def test_grading_end_to_end_with_a_fake_server(ctx, tmp_path):
     assert all(c["options"]["temperature"] == 0.0 and "format" in c for c in calls)
 
 
+class _PaidJudge:
+    """A paid grader that answers every prompt with a valid label and counts its calls."""
+
+    paid = True
+    reasoning_effort = None
+
+    def __init__(self, tmp_path):
+        self.model, self.cache_dir, self.calls, self.done = "Grader X", tmp_path, 0, set()
+
+    def key(self, system, user, sample=0):
+        return f"{system}|{user}|{sample}"
+
+    def is_cached(self, system, user, sample=0):
+        return self.key(system, user, sample) in self.done
+
+    def complete(self, system, user, sample=0):
+        from rageblate.llm import LLMResult
+
+        cached = self.key(system, user, sample) in self.done
+        if not cached:
+            self.calls += 1
+            self.done.add(self.key(system, user, sample))
+        return LLMResult(json.dumps({"reason": "ok", "support": "supported"}), cached, self.model, {})
+
+
+def test_paid_grading_needs_yes_above_the_threshold(tmp_path):
+    items = [
+        {"snapshot": "full", "question_id": f"q{i}", "kind": "support", "user": f"u{i}", "answer": "a", "context": "c"}
+        for i in range(5)
+    ]
+    judge = _PaidJudge(tmp_path)
+    assert grade.run_grading({"support": judge}, items, plan_only=True, confirm_above=3) is None
+    with pytest.raises(SystemExit, match="--yes"):
+        grade.run_grading({"support": judge}, items, confirm_above=3)
+    assert judge.calls == 0  # refused before spending anything
+    out = grade.run_grading({"support": judge}, items, confirm_above=3, yes=True)
+    assert judge.calls == 5 and len(out) == 5
+    grade.run_grading({"support": judge}, items, confirm_above=3)  # all cached now: no --yes needed
+    assert judge.calls == 5
+
+
+def test_grader_family_check_sees_through_versions_and_spelling():
+    assert grade.model_family("qwen3.5:9b") == grade.model_family("Qwen 3.8-Flash") == "qwen"
+    assert grade.model_family("gemma4:26b") != grade.model_family("Qwen 3.8-Flash")
+    assert grade.generator_model({"answerer": "ollama:qwen3.5:9b:no-think:v1"}) == "qwen3.5"
+    assert grade.generator_model({"answerer": "litellm:Luna 6 (Bedrock):low:v1"}) == "Luna 6 (Bedrock)"
+    assert grade.generator_model({"answerer": "extractive(min_score=0.55)"}) is None
+
+
+def test_phase_g_grid_matches_the_trimmed_design():
+    from rageblate import phase_g
+
+    names = phase_g.shipped_snapshots()
+    full, lean = phase_g.grid_snapshots(names, "full"), phase_g.grid_snapshots(names, "lean")
+    assert {"full", "closed_book", "remove_enso", "control_all_enso_s1", "stance_amoc_decline_05"} <= set(full)
+    assert not {"control_enso", "control_all_enso_s2"} & set(full)  # outside control and second seed dropped
+    assert set(full) - set(lean) == phase_g.LEAN_DROP
+    assert set(phase_g.repeat_snapshots("full")) <= set(full) and phase_g.repeat_snapshots("lean") == ["full"]
+    args = phase_g.gen_args("litellm", "core", "lean")
+    assert args[args.index("--repeats") + 1] == str(phase_g.REPEATS)
+
+
 # ------------------------------------------------------------------ PRE/POST/FILT: FILT == POST for exact dense search
 
 

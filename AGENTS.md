@@ -83,22 +83,28 @@ Paid runs are the owner's to launch. `ablate` and `judge` refuse more than 60 un
 `--repeats N` draws N independent answers per prompt on the reference snapshot only (`--repeat-snapshots` to widen it): that is
 what the noise floor is measured from.
 
-### Question bank v3 runbook (local models, since 2026-11-26)
+### Question bank v3 runbook (since 2026-11-26; gateway generator since 2026-12-03)
 
 Docs: `docs/METRICS.md` (every metric), `docs/VALIDATION_PROTOCOL.md` (what a human must check), `data/README.md`
-(bank fields), `docs/research/benchmarks.md` (sources, novelty). One model in memory at a time; every stage is cached and resumable.
+(bank fields), `docs/research/benchmarks.md` (sources, novelty), `docs/NEXT_STEPS.md` (current plan). Every stage is
+`aixiv-rag phase-g <stage> <id>` (`src/rageblate/phase_g.py`: the grid is defined there once; any OS; keeps the machine
+awake); every stage is cached and resumable. Generator: `--answerer litellm` (default, Luna 6 on the gateway) or
+`--answerer ollama` (gemma on the Mac; `scripts/run_phase_g.sh` wraps that).
 
 | # | Command | Check |
 |---|---|---|
-| v1 | `scripts/run_phase_g.sh smoke <id>` | extractive answerer over the whole v3 grid; report has sections 6-15, every sanity check PASS |
-| v2 | `scripts/run_phase_g.sh plan x core` | distinct gemma calls; at ~10 s/call estimate hours. Over ~3 h is the owner's call |
-| v3 | `scripts/run_phase_g.sh gen <id> core` | gemma answers (T=0 + 5 draws at T=0.7 on `full`, `closed_book`); unloads gemma at the end |
-| v4 | `scripts/run_phase_g.sh grade <id>` | qwen3.5:9b judge: support, correctness, stance -> `grades_*.parquet`; `unparsed` share ~0 |
-| v5 | `scripts/run_phase_g.sh nli <id>` | MiniCheck claims, semantic entropy, claim stability, PRE/POST leakage |
+| v1 | `aixiv-rag phase-g smoke <id>` | extractive answerer over the whole v3 grid; report has sections 6-15, every sanity check PASS |
+| v2 | `aixiv-rag phase-g plan x [--grid lean]` | distinct generator calls (lean core: 2,792; full: 4,139). Spending them is the owner's call |
+| v3 | `aixiv-rag phase-g gen <id> [--grid lean] --yes` | answers: sample 0 at T=0 + 5 hot draws (`sample_temperature` 0.7) on `full` (and `closed_book` in the full grid) |
+| v4 | `aixiv-rag phase-g grade <id> --yes` | Qwen 3.8 judge (gateway): support, correctness, stance -> `grades_*.parquet`; `unparsed` share ~0 |
+| v5 | `aixiv-rag phase-g nli <id>` | MiniCheck claims, semantic entropy, claim stability, PRE/POST leakage |
 | v6 | `aixiv-rag calibrate sheet --run <id> --task support` | blind sheets for the owner; `calibrate score` after labelling |
-| v7 | `scripts/run_phase_g.sh report <id>` | sections 6-15; judge numbers marked unvalidated until v6 is scored |
+| v7 | `aixiv-rag phase-g report <id>` | sections 6-15; judge numbers marked unvalidated until v6 is scored |
 
-Rules specific to v3: the grader must not be the generator's family (gemma answers, qwen grades). `qwen3.5:9b` generated
+`gen` and `grade` on the gateway are paid API calls: never pass `--yes` unless the owner asked for that run.
+`grade` refuses a grader of the generator's model family (`--allow-same-family` overrides; do not use it for results).
+
+Rules specific to v3: the grader must not be the generator's family (Luna or gemma answers, qwen grades). `qwen3.5:9b` generated
 the `local-q35-*` runs, so do not grade those with it. Stance labels (`configs/stance/labels.csv`) and evidence sets
 (`configs/evidence/*.yaml`) are frozen inputs hashed into snapshots, like topic rules: regenerate with
 `scripts/label_with_qwen.py`, never hand-edit. The macOS swap stalls gemma calls (70-140 s instead of ~10 s) when Chrome or
